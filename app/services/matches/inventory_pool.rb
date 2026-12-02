@@ -101,14 +101,17 @@ module Matches
     def shared_properties
       return [] if Current.firm_id.blank? || Current.firm&.review_demo?
 
-      eligible = Firm.marketplace_eligible.where.not(id: Current.firm_id).pluck(:id).to_set
+      # The cache is per locality and shared by every firm. Blocks and hides
+      # are applied here, after the read, and never enter the cache key.
+      visible = Firm.marketplace_visible_to(Current.firm).pluck(:id).to_set
+      hidden = HiddenListing.property_ids_for(Current.firm_id).pluck(:property_id).to_set
       batched_rows(locality_ids, self.class.method(:shared_properties_cache_key)) { |missing|
         Property.unscoped
           .where(listed_on_marketplace: true, status: "available", locality_id: missing)
           .includes(:typology, :firm, :locality)
           .group_by(&:locality_id)
           .transform_values { |properties| properties.map { |property| property_payload(property) } }
-      }.filter_map { |row| shared_property_candidate(row, eligible) }
+      }.filter_map { |row| shared_property_candidate(row, visible, hidden) }
     end
 
     # Read every locality already cached. One query fills the rest, and each
@@ -167,10 +170,12 @@ module Matches
       own = Property.where(status: "available", id: near)
         .includes(:typology, :locality)
         .map { |property| property_candidate(property, marketplace: false) }
-      eligible = Firm.marketplace_eligible.where.not(id: Current.firm_id).select(:id)
+      return own if Current.firm_id.blank? || Current.firm&.review_demo?
+
+      visible = Firm.marketplace_visible_to(Current.firm).select(:id)
       shared_scope = Property.unscoped.where(
-        listed_on_marketplace: true, status: "available", id: near, firm_id: eligible
-      )
+        listed_on_marketplace: true, status: "available", id: near, firm_id: visible
+      ).where.not(id: HiddenListing.property_ids_for(Current.firm_id))
       shared_scope = shared_scope.where(price: ..price_cap) if price_cap
       shared = shared_scope.includes(:typology, :firm, :locality).map { |property|
         property_candidate(property, marketplace: true)
@@ -284,8 +289,9 @@ module Matches
       )
     end
 
-    def shared_property_candidate(row, eligible)
-      return unless eligible.include?(row["firm_id"])
+    def shared_property_candidate(row, visible, hidden)
+      return unless visible.include?(row["firm_id"])
+      return if hidden.include?(row["id"])
       return if price_cap && row["price"].to_i > price_cap
 
       Candidate.new(

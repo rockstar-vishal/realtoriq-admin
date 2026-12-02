@@ -7,6 +7,7 @@ class Notification < ApplicationRecord
   KINDS = %w[
     followup_due test training_published marketplace_enquiry inbound_enquiry
     facebook match_digest website_enquiry
+    broker_report_received broker_report_reviewed
   ].freeze
 
   belongs_to :user, -> { unscope(where: :firm_id) }

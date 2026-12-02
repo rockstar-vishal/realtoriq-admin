@@ -5631,6 +5631,55 @@
           "request": { "method": "POST", "url": "{{api_base}}/facebook/imports/retry_failed" }
         }
       ]
+    },
+    {
+      "name": "Brokers",
+      "item": [
+        {
+          "name": "Broker",
+          "request": { "method": "GET", "url": "{{api_base}}/brokers/{{firm_id}}" }
+        },
+        {
+          "name": "Broker listings",
+          "request": { "method": "GET", "url": "{{api_base}}/brokers/{{firm_id}}/listings?listing_for=sale&page=1" }
+        },
+        {
+          "name": "Block broker",
+          "request": { "method": "POST", "url": "{{api_base}}/brokers/{{firm_id}}/block" }
+        },
+        {
+          "name": "Unblock broker",
+          "request": { "method": "DELETE", "url": "{{api_base}}/brokers/{{firm_id}}/block" }
+        },
+        {
+          "name": "Report broker",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "url": "{{api_base}}/brokers/{{firm_id}}/reports",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"report\": {\n    \"reason\": \"spam_listings\",\n    \"body\": \"They listed the same flat over and over. The photos do not match the building, the price is copied from another listing, and the phone number never answers. I am reporting the whole firm so the team can review the stock before anyone else shortlists it.\",\n    \"property_id\": \"{{property_id}}\",\n    \"also_block\": false\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Blocked brokers",
+          "request": { "method": "GET", "url": "{{api_base}}/settings/blocked_brokers" }
+        },
+        {
+          "name": "Hidden listings",
+          "request": { "method": "GET", "url": "{{api_base}}/settings/hidden_listings" }
+        },
+        {
+          "name": "Hide listing",
+          "request": { "method": "POST", "url": "{{api_base}}/properties/{{property_id}}/hide" }
+        },
+        {
+          "name": "Unhide listing",
+          "request": { "method": "DELETE", "url": "{{api_base}}/properties/{{property_id}}/hide" }
+        }
+      ]
     }
   ]
 }

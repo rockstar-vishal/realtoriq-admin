@@ -214,7 +214,8 @@ firm suspended mid-session starts failing on the next call.
   "subscription": { "plan": "Growth", "status": "active", "entitled": true,
                     "renews_on": "2026-09-18", "amount": 2499 },
   "permissions":  { "manage_firm_settings": true, "verify_contact_channels": true,
-                    "manage_users": true, "manage_projects": true, "manage_prospects": true },
+                    "manage_users": true, "manage_projects": true, "manage_prospects": true,
+                    "moderate_brokers": true },
   "limits":       { "devices": 3, "users": 5 }
 }
 ```
@@ -660,7 +661,7 @@ Screen guide for the broker app: [`frontend/YASH.md`](../../frontend/YASH.md).
 
 | Filter | Notes |
 | --- | --- |
-| `q` | Name, mobile, email, the exact lead code (`L-0001`, also `l-0001` or `l - 0001`), or a bare lead number (`2291` is `L-2291` only, not `L-12291` or `L-22910`; `1` and `0001` are `L-0001`). `L-1` is not `L-0001`. A code hit is ordered before a phone that merely contains those digits. ANDs with every other filter |
+| `q` | Name, mobile, email, the exact lead code (`L-0001`, also `l-0001` or `l - 0001`), or a bare lead number of 1–9 digits (`2291` is `L-2291` only, not `L-12291` or `L-22910`; `1` and `0001` are `L-0001`). Digits are compared as text with leading zeros stripped. Ten or more digits are not a lead number. `L-1` is not `L-0001`. On the default sort (`ncd`, or `sort` omitted) a code hit is ordered before a phone that merely contains those digits. Every other `sort` keeps its own order. ANDs with every other filter |
 | `view` | `worklist` leaves out terminal statuses (Dead and Booked) and unqualified leads. Any other value is `422 invalid`. Combines with every other param |
 | `status` | A status `code`, **or `hot_negotiation`**. Repeat as `status[]=hot&status[]=negotiation`. Not `missed_followup` — that is its own boolean |
 | `visited` | `true` / `false` — at least one `lead_visits` row, or none |
@@ -799,10 +800,13 @@ Each mapped row also has `visited`, `visit_count`, and `last_visited_on`
 `building_name` when the listing belongs to this firm. A visit row carries the
 same price fields on `projects[]` and `properties[]`, and `building_name` on a
 property that belongs to this firm. Another firm's listing leaves that name out.
-It sets `marketplace` to true, `listed_by` to that firm's name, and
-`listed_mobile` and `listed_whatsapp` to that firm's phone lines, the same
-lines as `GET /properties/:id/marketplace`. Either phone is null when that
-line is missing. The building, address, and pin stay off the row.
+It sets `marketplace` to true, `listed_by` to that firm's name,
+`listed_by_firm_id` to that firm's id, and `blocked` true only when this firm
+blocked that firm. `listed_mobile` and `listed_whatsapp` are that firm's
+**verified** phone lines, the same lines as `GET /properties/:id/marketplace`.
+Either phone is null when that line is missing, unverified, or a block exists
+in either direction. A row stays on the shortlist. The building, address, and
+pin stay off the row.
 
 ### Other lead endpoints
 
@@ -904,11 +908,15 @@ leads and in the digest. A shortlist entry for either marks both. Once the
 catalog row is archived, the copy is listed. While anchor matching is off,
 both are listed. The catalog row has `source: "catalog"` and
 `marketplace: true`, with `listed_by` set to the builder. Another firm's shared
-property has `marketplace: true` and `listed_by` set to that firm's name.
-`listed_mobile` and `listed_whatsapp` are that firm's phone lines, the same
-lines as `GET /properties/:id/marketplace`. Either is null when the firm has
-no line of that kind. Own stock and catalog projects set both to null. There
-is no person name, and the building, address, and pin stay off the row.
+property has `marketplace: true`, `listed_by` set to that firm's name,
+`listed_by_firm_id` set to that firm's id, and `blocked` true only when this
+firm blocked that firm. `listed_mobile` and `listed_whatsapp` are that
+firm's **verified** phone lines, the same lines as
+`GET /properties/:id/marketplace`. Either is null when the firm has no
+verified line of that kind, or a block exists in either direction. A blocked
+firm's listing is left out of the matches. Own stock and catalog projects set
+both phones to null. There is no person name, and the building, address, and
+pin stay off the row.
 
 `bin/rails matches:anchor_disable` turns anchor matching off, rebuilds
 same-city neighbor pairs, and rewrites digests without a notification. It
@@ -998,7 +1006,7 @@ chosen configuration is the only one scored.
 
 `kind` is `project` or `property`. A property row uses `name` (the listing
 title), `price`, and `listing_for` instead of `source` and `starting_budget`.
-A marketplace property row also carries `listed_mobile` and `listed_whatsapp`.
+A marketplace property row also carries `listed_by_firm_id`, `blocked`, `listed_mobile` and `listed_whatsapp`. Phones are verified lines only.
 `category` is the lead's category. `area` is the row that was scored: `kind`
 is `plot` for Plot & Land and `carpet` otherwise. `area_sqft`, `area_unit` and
 `area_value` repeat that area. `pre_leased` is true only for a pre-leased
@@ -1043,7 +1051,9 @@ the app earlier. A lapsed firm with a ping still waiting has that ping
 dropped.
 
 The live `POST /leads/:id/matches` screen can disagree with a row opened
-hours later. `generated_at` is when this list was built.
+hours later. `generated_at` is when this list was built. A firm blocked in
+either direction, and a listing this firm has hidden, are removed when the
+list is read, including a list saved before the block.
 
 ```json
 { "match_digest": {
@@ -1816,7 +1826,9 @@ no rows.
 
 Each row is the safe card: `id`, `code`, `title`, `listing_for`, `price`,
 `typology`, `locality`, `city`, `category`, `pre_leased`, and
-`firm: { name, mobile, whatsapp }`.
+`firm: { name, mobile, whatsapp }`. `mobile` and `whatsapp` are verified
+lines only; an unverified line is null. A firm blocked in either direction,
+and a listing this firm has hidden, are left out.
 There is no area, carpet, photo, building, address, floor, description, or
 confidential note. Open one row with `GET /properties/:id/marketplace`.
 
@@ -1826,17 +1838,75 @@ Another firm's view of a shared, available listing. The owning firm receives
 404 and uses `GET /properties/:id`. The body is the title, configuration,
 `category`, locality, city, price, carpet, `area`, `pre_leased`, `lease`
 (rent, lock-in, tenant, and yield; null when the listing is not pre-leased),
-and the firm's name, mobile, and WhatsApp.
+`hidden` (this firm hid it), `blocked`, and
+`firm: { id, name, mobile, whatsapp }`. Phones are verified lines only.
 There is no note, building name, address, pin, floor, description, photos, or
-confidential note. A listing that is not shared, or whose firm is not active, returns 404. The review demo cannot open it.
+confidential note. A missing listing, one that is not shared, a firm that is not eligible, and a block in either direction are the same 404, code `not_found`, message "Property not found". The review demo cannot open it.
+The exception is a listing this firm blocked that is already on one of this firm's leads: 200 with `blocked: true` and both phone lines null. When the other firm blocked this one, the response is that same 404 whether or not the listing is on a lead. A listing this firm hid is still 200, with `hidden: true` and `blocked: false`.
 
 Mapping that property (`POST /leads/:id/properties`) is allowed for any lead
 this caller can see whose sale/rent matches the listing, including an
-under-construction client. A project can't go on a rental lead's shortlist.
+under-construction client. A blocked firm cannot be newly mapped. A project can't go on a rental lead's shortlist.
 A listing for sale can't go on a rental lead's shortlist, and a listing for
 rent can't go on a sale lead's shortlist. A mapped shared
 property can be logged on a site visit; that visit stays on the mapping firm's
 lead and does not appear in the listing firm's visitors.
+
+`POST /properties/:id/hide` and `DELETE /properties/:id/hide` are the super admin only
+(`403 forbidden_role` otherwise). Hide returns `{ hidden: true }` and is idempotent.
+It accepts another firm's shared, available listing. Own stock and the review demo are
+`422 invalid_target`. A listing that is not on the marketplace, or whose firm is blocked
+either way, is 404. Unhide returns `{ hidden: false }` and is idempotent.
+
+### Broker page
+
+`:id` is the firm's id. Names are not unique.
+
+| Method | Path | Who |
+| --- | --- | --- |
+| GET | `/brokers/:id` | Any user |
+| GET | `/brokers/:id/listings?listing_for=sale\|rent&page=` | Any user. 20 per page, newest first. `listing_for` omitted is both |
+| POST | `/brokers/:id/block` | Super admin. Idempotent |
+| DELETE | `/brokers/:id/block` | Super admin. Idempotent |
+| POST | `/brokers/:id/reports` | Super admin |
+| GET | `/settings/blocked_brokers` | Super admin. Newest first |
+| GET | `/settings/hidden_listings` | Super admin. Newest first |
+
+`GET /brokers/:id` returns `{ broker }`:
+
+```json
+{
+  "id": "…", "name": "Shree Sai Realty", "initials": "SS", "logo_url": null,
+  "city": "Pune", "locality": "Baner", "areas": ["Baner", "Balewadi"],
+  "member_since": "2026-03-14",
+  "verified": { "mobile": true, "whatsapp": true, "email": true },
+  "rera_number": "A52100045678", "about": "…",
+  "contacts": { "mobile": "+91…", "whatsapp": "+91…" },
+  "listings": { "all": 12, "sale": 9, "rent": 3 },
+  "own_firm": false, "blocked": false, "blocked_on": null, "can_moderate": true
+}
+```
+
+`areas` is the firm's locality plus its extra localities, names only. `member_since` is `activated_at` as an IST date. `contacts` are verified lines only. `listings` counts live marketplace listings this viewer can see, so a hidden listing is not counted. `can_moderate` is true for the super admin on someone else's firm, and false for an agent, for their own firm, and for the review demo.
+
+404 `not_found`, "This Broker Isn't on the Marketplace", when the firm is not active, is the review demo, or has blocked the viewer. The viewer's own firm returns `own_firm: true` and `can_moderate: false`. When the viewer's firm blocked them, the response is 200 with `blocked: true`, `blocked_on`, and `contacts`, `about`, and `listings` null. `GET /listings` is then an empty list.
+
+`POST /block` returns `{ broker }`. `DELETE /block` removes this firm's row whatever the other firm's status is. It returns `{ broker }` when that broker page would open, and `{ broker: null }` when it would not (suspended, or they blocked this firm). A missing id is 404. An agent is `403 forbidden_role`. Own firm or the review demo is `422 invalid_target`.
+
+`POST /reports` body is `{ report: { reason, body, property_id, also_block } }`.
+`reason` is `spam_listings`, `fake_or_wrong_details`, `duplicate_listings`, `abusive_behaviour`, or `other`.
+`body` is 200 to 2,000 characters after trim, counted as Unicode code points (the same count as `Array.from(text.trim()).length`). Control characters other than newlines are removed before the count.
+`property_id` is optional. When present it must be that firm's listing and either on the marketplace or already mapped to one of this firm's leads. Otherwise `422 invalid`.
+One open report (`new` or `in_review`) per pair of firms is `409 report_already_open`, "You've Already Reported This Broker. We're Reviewing It".
+A sixth report from this firm on the same IST day is `429 report_limit_reached`, "You Can Send Up to 5 Reports a Day".
+`also_block: true` blocks in the same transaction. Success is `201` `{ report: { id, reason, created_at }, broker }`.
+The reporter gets a `broker_report_received` notification. The reported firm is not told and is not named the reporter.
+
+`GET /settings/blocked_brokers` is `{ brokers: [ { id, name, logo_url, initials, blocked_on, reported } ] }`.
+`reported` is true when this firm has filed any report about that broker.
+`GET /settings/hidden_listings` is `{ listings: [ { id, title, price, listing_for, firm_name, hidden_on } ] }`, the same safe card fields, no building, address, or description. A listing is left out when that firm has blocked the viewer. Sold and unlisted rows stay.
+
+Blocks are two-way. Existing shortlists, visits, and visit passes stay. LaunchIQ catalog projects are not firm listings, and a block does not apply to them.
 
 ### `GET /projects/:id/mapped_customers`
 
@@ -2424,7 +2494,8 @@ A notification looks like:
 ```
 
 `kind` is `followup_due`, `test`, `training_published`, `marketplace_enquiry`,
-`inbound_enquiry`, `facebook`, `match_digest`, or `website_enquiry`. A match digest opens
+`inbound_enquiry`, `facebook`, `match_digest`, `website_enquiry`,
+`broker_report_received`, or `broker_report_reviewed`. A match digest opens
 `/matches` (`data.page` is `matches`) and is sent only to the firm's super admin.
 Its title is `New Matches Are Ready`. The body counts leads and listings and
 does not name a client.
@@ -2433,7 +2504,8 @@ lead id). The title is `New Marketplace Enquiry` for a new lead and
 `Marketplace Enquiry on <lead code>` when the mobile already had a live lead.
 
 `data.page` is the screen (`leads`, `projects`, `properties`, `bookings`,
-`matches`, `settings`, `team`, `reports`, `subscription`, `skills-training`, or `home`). With `data.item` the
+`matches`, `settings`, `team`, `reports`, `subscription`, `skills-training`, `brokers`, or `home`).
+`brokers` with `item` opens `/brokers/<firm id>`. With `data.item` the
 row opens that record's show page (`/leads/<item>`). With `data.params` and no
 `item`, it opens the list plus that query (`filter=missed_followup`). No
 `page`, or a page the app does not have, means the row is not clickable. An
@@ -2703,6 +2775,9 @@ Switch on `code`. The `message` is for humans and may be reworded.
 | `account_disabled` | 403 | This user |
 | `subscription_lapsed` | **402** | Billing wall, not an auth wall |
 | `forbidden_role` | 403 | The role may not do this |
+| `invalid_target` | 422 | Block, report, or hide aimed at the caller's own firm, the review demo, or a listing that is not another firm's |
+| `report_already_open` | 409 | This firm already has a new or in-review report about that broker |
+| `report_limit_reached` | 429 | This firm has already filed 5 reports today (IST) |
 | `demo_account_restricted` | 403 | Not available in the demo account. The Meta review firm cannot send contact-channel codes, add users, change a mobile, or create a LaunchIQ visit pass |
 
 ### Requests

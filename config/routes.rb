@@ -246,6 +246,18 @@ Rails.application.routes.draw do
         end
       end
 
+      resources :brokers, only: :show do
+        member do
+          get :listings
+          post :block
+          delete :block, action: :unblock
+          post :reports
+        end
+      end
+
+      get "settings/blocked_brokers", to: "broker_settings#blocked"
+      get "settings/hidden_listings", to: "broker_settings#hidden"
+
       resources :properties, only: %i[index create show update] do
         # Directory of other firms' shared listings. A collection route, so
         # "marketplace" is never looked up as a property id.
@@ -257,6 +269,8 @@ Rails.application.routes.draw do
           get :visitors
           get :mapped_customers
           get :marketplace
+          post :hide
+          delete :hide, action: :unhide
           post :lead_matches
           patch :portal_codes
           post   "photos", to: "properties#add_photos"

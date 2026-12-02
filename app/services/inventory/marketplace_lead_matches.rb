@@ -53,7 +53,7 @@ module Inventory
 
     def candidates
       scope = Lead.unscoped
-        .where(firm_id: Firm.marketplace_eligible.where.not(id: property.firm_id).select(:id))
+        .where(firm_id: Firm.marketplace_visible_to(Current.firm).select(:id))
         .where(transaction_type: property.listing_for)
         .matchable
         .where(id: candidate_lead_ids)
@@ -82,7 +82,7 @@ module Inventory
 
     def candidate_lead_ids
       base = Lead.unscoped
-        .where(firm_id: Firm.marketplace_eligible.where.not(id: property.firm_id).select(:id))
+        .where(firm_id: Firm.marketplace_visible_to(Current.firm).select(:id))
         .where(transaction_type: property.listing_for)
         .matchable
       ids = base.joins(:lead_localities).where(lead_localities: { locality_id: search_locality_ids }).pluck(:id)
@@ -187,6 +187,7 @@ module Inventory
       {
         firm_id: lead.firm_id,
         firm_name: lead.firm&.name,
+        blocked: false,
         code: lead.code,
         localities: [ property.locality&.name ].compact,
         configurations: lead.typologies.map(&:name).sort,

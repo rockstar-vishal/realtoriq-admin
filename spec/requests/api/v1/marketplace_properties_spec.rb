@@ -16,8 +16,8 @@ RSpec.describe "Shared property marketplace" do
   let(:city) { create(:city, name: "Mumbai", state: "Maharashtra") }
   let(:locality) { create(:locality, city:, name: "Worli") }
   let(:typology) { create(:typology, name: "2 BHK") }
-  let!(:mobile) { create(:contact_channel, :mobile, firm: other_firm, value: "+919800011122") }
-  let!(:whatsapp) { create(:contact_channel, :whatsapp, firm: other_firm, value: "+919800011133") }
+  let!(:mobile) { create(:contact_channel, :mobile, :verified, firm: other_firm, value: "+919800011122") }
+  let!(:whatsapp) { create(:contact_channel, :whatsapp, :verified, firm: other_firm, value: "+919800011133") }
   let!(:listing) do
     create(:property, firm: other_firm, typology:, price: 10_000_000, carpet_area_sqft: 700,
       description: "Sea-facing unit", confidential_note: "Owner is travelling",
@@ -116,7 +116,7 @@ RSpec.describe "Shared property marketplace" do
     expect(response).to have_http_status(:ok)
     firms = response.parsed_body["marketplace_firms"]
     expect(firms.map { |row| row["name"] }).to eq([ "Shah Realty" ])
-    expect(firms.first.keys).to contain_exactly("id", "name", "mobile", "whatsapp")
+    expect(firms.first.keys).to contain_exactly("id", "name", "mobile", "whatsapp", "blocked")
     expect(response.body).not_to include("Secret Client")
     expect(response.parsed_body["marketplace_matches"]).to eq([])
 
@@ -135,6 +135,7 @@ RSpec.describe "Shared property marketplace" do
     expect(row).to eq(
       "firm_id" => firm.id,
       "firm_name" => "Shah Realty",
+      "blocked" => false,
       "code" => lead.code,
       "localities" => [ "Worli" ],
       "configurations" => [ "2 BHK" ],

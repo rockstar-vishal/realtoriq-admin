@@ -36,6 +36,9 @@ class LeadProperty < ApplicationRecord
   end
 
   def shared_from_active_firm?
-    property.listed_on_marketplace? && property.available? && property.firm&.active?
+    return false unless property.listed_on_marketplace? && property.available?
+    return false if FirmBlock.blocking?(firm_id, property.firm_id)
+
+    Firm.marketplace_eligible.exists?(id: property.firm_id)
   end
 end

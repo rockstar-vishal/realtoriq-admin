@@ -321,8 +321,9 @@ RSpec.describe "Nearby interest matching" do
     expect(rows.first[:group]).to eq("nearby")
     expect(rows.first[:distance_m]).to be_within(50).of(1_000)
     expect(rows.first.keys).to contain_exactly(
-      :firm_id, :firm_name, :code, :localities, :configurations, :marketplace, :distance_m, :group
+      :firm_id, :firm_name, :blocked, :code, :localities, :configurations, :marketplace, :distance_m, :group
     )
+    expect(rows.first[:blocked]).to be(false)
     text = rows.first.values.join(" ")
     expect(text).not_to include("Secret Name")
     expect(text).not_to include("Private tower")

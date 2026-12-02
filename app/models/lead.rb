@@ -111,10 +111,11 @@ class Lead < ApplicationRecord
   #
   # Name, mobile and email are contains-matches. A lead number is exact:
   # "l - 0001" is the stored code L-0001, and "2291" is the lead numbered
-  # 2291, not L-12291 or L-22910. "L-1" is not L-0001. The number hit is
-  # ordered first so a phone that merely contains those digits does not bury
-  # it. A name search adds no order of its own.
-  scope :search, ->(term) {
+  # 2291, not L-12291 or L-22910. "L-1" is not L-0001. Digits are compared as
+  # text, with leading zeros stripped, and only for a 1–9 digit query, so a
+  # longer code cannot overflow a cast. rank: true (the default list sort)
+  # orders that hit first. Every other sort leaves the order alone.
+  scope :search, ->(term, rank: false) {
     next all if term.blank?
 
     raw = term.to_s.strip
@@ -133,33 +134,38 @@ class Lead < ApplicationRecord
       if kind == :exact
         clauses << "leads.code = :code"
         binds[:code] = value
-        rank = sanitize_sql_array([ "CASE WHEN leads.code = ? THEN 0 ELSE 1 END", value ])
+        if rank
+          scope = scope.order(Arel.sql(sanitize_sql_array(
+            [ "CASE WHEN leads.code = ? THEN 0 ELSE 1 END", value ]
+          )))
+        end
       else
-        clauses << "NULLIF(regexp_replace(leads.code, '\\D', '', 'g'), '')::bigint = :code_number"
-        binds[:code_number] = value
-        rank = sanitize_sql_array([
-          "CASE WHEN NULLIF(regexp_replace(leads.code, '\\D', '', 'g'), '')::bigint = ? THEN 0 ELSE 1 END",
-          value
-        ])
+        clauses << "ltrim(regexp_replace(leads.code, '\\D', '', 'g'), '0') = ltrim(:digits, '0')"
+        binds[:digits] = value
+        if rank
+          scope = scope.order(Arel.sql(sanitize_sql_array([
+            "CASE WHEN ltrim(regexp_replace(leads.code, '\\D', '', 'g'), '0') = ltrim(?, '0') THEN 0 ELSE 1 END",
+            value
+          ])))
+        end
       end
-      scope = scope.order(Arel.sql(rank))
     end
 
     scope.where(clauses.join(" OR "), binds)
   }
 
   # Compact form of a lead-number query. Exact codes keep their stored
-  # spelling, including the leading zeros. A bare integer is the lead's
-  # number. Anything else (a phone with a plus, "lead 2291", "L-1") is not a
-  # code query. Eighteen digits is the longest value that always fits in bigint.
+  # spelling, including the leading zeros. A bare integer of at most 9 digits
+  # is the lead's number. Anything else (a phone with a plus, "lead 2291",
+  # "L-1", or 10 or more digits) is not a code query.
   def self.code_search_target(raw)
     compact = raw.to_s.strip.upcase.gsub(/[[:space:]]+/, "")
     return if compact.blank?
 
     if compact.match?(/\AL-\d+\z/)
       [ :exact, compact ]
-    elsif compact.match?(/\A\d{1,18}\z/)
-      [ :number, Integer(compact, 10) ]
+    elsif compact.match?(/\A\d{1,9}\z/)
+      [ :number, compact ]
     end
   end
 

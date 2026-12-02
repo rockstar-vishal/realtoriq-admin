@@ -396,8 +396,9 @@ RSpec.describe "Anchor matching" do
       marketplace = Inventory::MarketplaceLeadMatches.new(property: listing).call
       expect(marketplace.first[:distance_m]).to eq(1_000)
       expect(marketplace.first.keys).to contain_exactly(
-        :firm_id, :firm_name, :code, :localities, :configurations, :marketplace, :distance_m, :group
+        :firm_id, :firm_name, :blocked, :code, :localities, :configurations, :marketplace, :distance_m, :group
       )
+      expect(marketplace.first[:blocked]).to be(false)
       expect(marketplace.first.values.join(" ")).not_to include("Secret Name", "Home", "secret@example.com")
     end
   end

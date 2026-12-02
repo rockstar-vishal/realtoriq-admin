@@ -29,6 +29,12 @@ RSpec.describe Notifications::Target do
     expect(url("page" => "matches")).to eq("/matches")
   end
 
+  it "opens the broker the report points at" do
+    firm_id = "01a0e72f-fb21-7000-90d7-3dfcc195b773"
+
+    expect(url("page" => "brokers", "item" => firm_id)).to eq("/brokers/#{firm_id}")
+  end
+
   it "opens a training the announcement points at" do
     training_id = "01a0e72f-fb21-7000-90d7-3dfcc195b773"
 

@@ -343,6 +343,54 @@ RSpec.describe "API v1 leads" do
       expect(response.parsed_body["leads"].map { |lead| lead["id"] }).to eq([ low.id ])
     end
 
+    it "ranks a lead number first only on the default sort" do
+      numbered = create(:lead, firm:, lead_status: new_status, name: "Numbered",
+        mobile: "+919800000222", next_action_at: 5.days.from_now)
+      phone = create(:lead, firm:, lead_status: new_status, name: "Phone Hit",
+        mobile: "+919822912222", next_action_at: 1.day.ago)
+      stamp_code(numbered, "L-2291")
+      Lead.across_firms.where(id: numbered.id).update_all(created_at: 3.days.ago, updated_at: 3.days.ago)
+      Lead.across_firms.where(id: phone.id).update_all(
+        created_at: 1.hour.ago, updated_at: 1.hour.ago, booked_at: Time.current
+      )
+      create(:lead_visit, lead: phone)
+
+      headers = auth(manager)
+      get "/api/v1/leads", params: { q: "2291", sort: "ncd" }, headers: headers
+
+      expect(response.parsed_body["leads"].map { |lead| lead["id"] }).to eq([ numbered.id, phone.id ])
+
+      {
+        "recent" => phone.id,
+        "updated" => phone.id,
+        "booked" => phone.id,
+        "visited" => phone.id,
+        "worklist" => phone.id
+      }.each do |sort, first_id|
+        get "/api/v1/leads", params: { q: "2291", sort: }, headers: headers
+
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body["leads"].first["id"]).to eq(first_id), "sort=#{sort}"
+      end
+    end
+
+    it "finds a lead code longer than 18 digits without casting" do
+      digits = "1234567890123456789"
+      target = create(:lead, firm:, lead_status: new_status, name: "Long Code", mobile: "+919800009001")
+      stamp_code(target, "L-#{digits}")
+      headers = auth(manager)
+
+      get "/api/v1/leads", params: { q: "L-#{digits}" }, headers: headers
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["leads"].map { |lead| lead["id"] }).to eq([ target.id ])
+
+      get "/api/v1/leads", params: { q: digits }, headers: headers
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["leads"].map { |lead| lead["id"] }).not_to include(target.id)
+    end
+
     it "treats 1 and 0001 as L-0001 and leaves L-1 unmatched" do
       target = create(:lead, firm:, lead_status: new_status, name: "First", mobile: "+919800000002")
       other = create(:lead, firm:, lead_status: new_status, name: "Second", mobile: "+919800000003")

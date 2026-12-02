@@ -4,10 +4,11 @@ module Api
   module V1
     module MatchDigestSerializer
       def self.call(digest)
+        leads, listings = Matches::VisibleDigest.call(digest)
         {
           generated_at: digest.generated_at,
-          lead_items: without_ids(digest.lead_items).first(Matches::CurateFirm::LEAD_CAP),
-          listing_items: without_ids(digest.listing_items).first(Matches::CurateFirm::LISTING_CAP)
+          lead_items: without_ids(leads).first(Matches::CurateFirm::LEAD_CAP),
+          listing_items: without_ids(listings).first(Matches::CurateFirm::LISTING_CAP)
         }
       end
 

@@ -701,7 +701,11 @@ module Leads
     def shared_listing(code: nil, id: nil)
       scope = Property.across_firms
         .joins(:firm)
-        .where(listed_on_marketplace: true, firms: { status: "active" })
+        .where(listed_on_marketplace: true, firms: { status: "active", review_demo: false })
+      if Current.firm
+        scope = scope.where(firm_id: Firm.marketplace_visible_to(Current.firm).select(:id))
+        scope = scope.where.not(id: HiddenListing.property_ids_for(Current.firm.id))
+      end
       scope = scope.where("upper(properties.code) = ?", code) if code
       scope = scope.where(properties: { id: }) if id
       scope.first

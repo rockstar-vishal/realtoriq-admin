@@ -43,7 +43,9 @@ module Api
         end
 
         # One row of the marketplace directory. No carpet, photo, or building.
-        def marketplace_list(property, channels)
+        # contacts is { mobile:, whatsapp: } from Firms::PublicContacts.
+        def marketplace_list(property, contacts)
+          contacts ||= {}
           card = Inventory::PropertyCard.for(property)
           {
             id: property.id,
@@ -56,18 +58,23 @@ module Api
             city: card[:city],
             category: property.typology&.category,
             pre_leased: property.pre_leased,
-            firm: firm_lines(card[:firm_name], channels)
+            firm: {
+              name: card[:firm_name],
+              mobile: contacts[:mobile],
+              whatsapp: contacts[:whatsapp]
+            }
           }
         end
 
         # Another firm. No note, address, pin, photos, floor, or description.
-        def marketplace(property)
-          channels = ContactChannel.unscoped.where(firm_id: property.firm_id).to_a
-          marketplace_list(property, channels).merge(
+        def marketplace(property, contacts:, hidden:, blocked:)
+          marketplace_list(property, blocked ? { mobile: nil, whatsapp: nil } : contacts).merge(
             carpet_area_sqft: property.carpet_area_sqft,
             area: property.area_payload,
-            lease: property.lease_payload
-          )
+            lease: property.lease_payload,
+            hidden:,
+            blocked:
+          ).tap { |body| body[:firm] = body[:firm].merge(id: property.firm_id) }
         end
 
         def detail(property)
@@ -138,14 +145,6 @@ module Api
 
         def typology_ref(property)
           property.typology && { id: property.typology_id, name: property.typology.name }
-        end
-
-        def firm_lines(name, channels)
-          {
-            name: name,
-            mobile: channels.find { |channel| channel.kind == "mobile" }&.value,
-            whatsapp: channels.find { |channel| channel.kind == "whatsapp" }&.value
-          }
         end
 
         def location_fields(property)

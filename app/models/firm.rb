@@ -26,6 +26,23 @@ class Firm < ApplicationRecord
   has_many :facebook_oauth_attempts, dependent: :delete_all
   has_many :facebook_import_alert_states, dependent: :delete_all
 
+  # These name a user, so they go before users. The lambda puts firm_id back
+  # after unscope: unscope alone would also drop the association key and
+  # delete every tenant's rows. blocks_received and reports_received are the
+  # other firm's rows that point at this firm.
+  has_many :firm_blocks, ->(firm) { unscope(where: :firm_id).where(firm_id: firm.id) },
+    dependent: :delete_all
+  has_many :blocks_received, -> { unscope(where: :firm_id) },
+    class_name: "FirmBlock", foreign_key: :blocked_firm_id, dependent: :delete_all,
+    inverse_of: :blocked_firm
+  has_many :hidden_listings, ->(firm) { unscope(where: :firm_id).where(firm_id: firm.id) },
+    dependent: :delete_all
+  has_many :broker_reports, ->(firm) { unscope(where: :firm_id).where(firm_id: firm.id) },
+    dependent: :delete_all
+  has_many :reports_received, -> { unscope(where: :firm_id) },
+    class_name: "BrokerReport", foreign_key: :reported_firm_id, dependent: :delete_all,
+    inverse_of: :reported_firm
+
   # Join rows first: a user destroy would otherwise hit RESTRICT on this table
   # if the association order ran the other way.
   has_many :user_managers, dependent: :destroy
@@ -102,6 +119,16 @@ class Firm < ApplicationRecord
   # Other firms' marketplace. The review demo firm is public, so it is neither
   # a source nor a viewer. Active firms only — a suspended firm is already out.
   scope :marketplace_eligible, -> { active.where(review_demo: false) }
+
+  # Firms this viewer may see on the marketplace. Excludes itself, the review
+  # demo, anyone not eligible, and a block in either direction. One place, so
+  # a block cannot be forgotten on a single screen.
+  def self.marketplace_visible_to(viewer)
+    return none if viewer.nil? || viewer.review_demo? || !viewer.active?
+
+    marketplace_eligible.where.not(id: viewer.id)
+      .where.not(id: FirmBlock.hidden_firm_ids_for(viewer.id).select(:id))
+  end
 
   # An EXISTS subquery rather than a join onto :users. A join would inherit
   # User's FirmScoped default scope and match nothing whenever the caller
