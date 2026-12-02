@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
 # A super admin's report about another firm, optionally about one listing.
-# Ops reviews it in BM2. broker_warning_id stays a bare uuid until that
-# table exists.
+# Ops reviews it. broker_warning_id is set when the report is closed by a warning.
 class BrokerReport < ApplicationRecord
   include FirmScoped
 
@@ -23,6 +22,7 @@ class BrokerReport < ApplicationRecord
   belongs_to :reported_firm, class_name: "Firm", inverse_of: :reports_received
   belongs_to :property, -> { unscope(where: :firm_id) }, optional: true
   belongs_to :reviewed_by_admin, class_name: "AdminUser", optional: true
+  belongs_to :broker_warning, -> { unscope(where: :firm_id) }, optional: true
   belongs_to_same_firm :reporter_user
 
   validates :body, presence: true
@@ -30,6 +30,19 @@ class BrokerReport < ApplicationRecord
   validate :not_own_firm
 
   before_validation :assign_clean_body
+
+  # Ops queue search: either firm's name or code, or the reporter's name.
+  def self.admin_search(term)
+    q = "%#{sanitize_sql_like(term.to_s.strip)}%"
+    joins("INNER JOIN firms reported_firms ON reported_firms.id = broker_reports.reported_firm_id")
+      .joins("INNER JOIN firms reporting_firms ON reporting_firms.id = broker_reports.firm_id")
+      .joins("INNER JOIN users reporter_users ON reporter_users.id = broker_reports.reporter_user_id")
+      .where(
+        "reported_firms.name ILIKE :q OR reported_firms.code ILIKE :q OR " \
+        "reporting_firms.name ILIKE :q OR reporting_firms.code ILIKE :q OR reporter_users.name ILIKE :q",
+        q:
+      )
+  end
 
   def self.clean_body(text)
     text.to_s.gsub(CONTROL, "").strip

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+  <body style="margin:0;background:#F4F4F5;font-family:Inter,system-ui,sans-serif;color:#3F3F46;">
+    <div style="padding:24px;">
+      <div style="background:#FFFFFF;border:1px solid #E4E4E7;border-radius:12px;padding:24px;font-size:15px;line-height:23px;">
+        <span style="display:inline-block;min-height:24px;padding:0 10px;border-radius:6px;background:#FFFBEB;color:#B45309;font-size:13px;font-weight:600;line-height:24px;">Warning <%= @warning.sequence %> of 3</span>
+        <p style="margin:16px 0 0;">Hello <%= @recipient.name %>,</p>
+        <p style="margin:16px 0 0;">Other brokers reported some of <%= @firm.name %>'s marketplace listings, and our team reviewed them. Here's what we found:</p>
+        <blockquote style="margin:16px 0 0;padding:12px 14px;background:#FAFAFA;border:1px solid #E4E4E7;border-radius:8px;font-size:14px;line-height:21px;white-space:pre-line;"><%= @warning.message %></blockquote>
+        <p style="margin:16px 0 0;font-weight:600;color:#0A0A0A;">What This Means</p>
+        <p style="margin:6px 0 0;">This is your firm's <%= @warning.sequence.ordinalize %> warning in the last 12 months. A 3rd suspends <%= @firm.name %> for 30 days: nobody at your firm can sign in, your listings leave the marketplace, and your website and client links go offline.</p>
+        <p style="margin:16px 0 0;font-weight:600;color:#0A0A0A;">Think We Got It Wrong?</p>
+        <p style="margin:6px 0 0;">Reply to this email. Our team will look again and can withdraw the warning.</p>
+        <p style="margin:16px 0 0;font-size:13px;line-height:19px;color:#71717A;">Reports are confidential. We don't share who reported your firm.</p>
+      </div>
+    </div>
+  </body>
+</html>

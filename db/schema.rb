@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -193,6 +193,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
     t.uuid "broker_warning_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.index ["broker_warning_id"], name: "index_broker_reports_on_broker_warning_id"
     t.index ["firm_id", "created_at"], name: "index_broker_reports_on_firm_id_and_created_at"
     t.index ["property_id"], name: "index_broker_reports_on_property_id"
     t.index ["reported_firm_id", "status"], name: "index_broker_reports_on_reported_firm_id_and_status"
@@ -201,6 +202,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
     t.check_constraint "firm_id <> reported_firm_id", name: "broker_reports_not_self"
     t.check_constraint "reason::text = ANY (ARRAY['spam_listings'::character varying, 'fake_or_wrong_details'::character varying, 'duplicate_listings'::character varying, 'abusive_behaviour'::character varying, 'other'::character varying]::text[])", name: "broker_reports_reason_check"
     t.check_constraint "status::text = ANY (ARRAY['new'::character varying, 'in_review'::character varying, 'warned'::character varying, 'dismissed'::character varying]::text[])", name: "broker_reports_status_check"
+  end
+
+  create_table "broker_warnings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "firm_id", null: false
+    t.uuid "admin_user_id", null: false
+    t.text "message", null: false
+    t.integer "sequence", null: false
+    t.boolean "suspends", default: false, null: false
+    t.datetime "withdrawn_at"
+    t.uuid "withdrawn_by_admin_id"
+    t.text "withdraw_note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.datetime "emailed_at"
+    t.index ["admin_user_id"], name: "index_broker_warnings_on_admin_user_id"
+    t.index ["firm_id", "created_at"], name: "index_broker_warnings_on_firm_id_and_created_at"
+    t.index ["firm_id"], name: "index_broker_warnings_on_firm_id"
+    t.index ["withdrawn_by_admin_id"], name: "index_broker_warnings_on_withdrawn_by_admin_id"
+    t.check_constraint "sequence >= 1 AND sequence <= 3", name: "broker_warnings_sequence_check"
   end
 
   create_table "builders", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -480,6 +500,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
     t.string "google_place_id"
     t.datetime "discarded_at"
     t.jsonb "form6", default: {}, null: false
+    t.datetime "suspended_until"
+    t.string "suspension_kind"
+    t.datetime "warnings_reset_at"
     t.index ["city_id"], name: "index_firms_on_city_id"
     t.index ["code"], name: "index_firms_on_code", unique: true
     t.index ["discarded_at"], name: "index_firms_on_discarded_at"
@@ -487,8 +510,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
     t.index ["review_demo"], name: "index_firms_one_review_demo", unique: true, where: "review_demo"
     t.index ["slug"], name: "index_firms_on_slug", unique: true
     t.index ["status"], name: "index_firms_on_status"
+    t.index ["suspended_until"], name: "index_firms_on_moderation_suspensions", where: "(((suspension_kind)::text = 'moderation'::text) AND ((status)::text = 'suspended'::text))"
     t.check_constraint "lat IS NULL AND lng IS NULL OR lat IS NOT NULL AND lng IS NOT NULL", name: "firms_pin_pair"
     t.check_constraint "status::text = ANY (ARRAY['pending'::character varying::text, 'active'::character varying::text, 'suspended'::character varying::text, 'churned'::character varying::text])", name: "firms_status_check"
+    t.check_constraint "suspension_kind IS NULL OR (suspension_kind::text = ANY (ARRAY['manual'::character varying, 'moderation'::character varying]::text[]))", name: "firms_suspension_kind_check"
   end
 
   create_table "hidden_listings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -1429,10 +1454,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
   add_foreign_key "bookings", "typologies"
   add_foreign_key "bookings", "users", column: "created_by_user_id", on_delete: :nullify
   add_foreign_key "broker_reports", "admin_users", column: "reviewed_by_admin_id"
+  add_foreign_key "broker_reports", "broker_warnings", on_delete: :nullify
   add_foreign_key "broker_reports", "firms"
   add_foreign_key "broker_reports", "firms", column: "reported_firm_id"
   add_foreign_key "broker_reports", "properties", on_delete: :nullify
   add_foreign_key "broker_reports", "users", column: "reporter_user_id"
+  add_foreign_key "broker_warnings", "admin_users"
+  add_foreign_key "broker_warnings", "admin_users", column: "withdrawn_by_admin_id"
+  add_foreign_key "broker_warnings", "firms"
   add_foreign_key "builders", "firms"
   add_foreign_key "collections", "bookings"
   add_foreign_key "collections", "firms"

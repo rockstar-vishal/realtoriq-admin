@@ -90,7 +90,10 @@ module Api
         end
 
         if user.firm.suspended?
-          return render_error("account_suspended", "This account is suspended. Contact your RM.", status: :forbidden)
+          payload = user.firm.account_suspended_payload(
+            manual_message: "This account is suspended. Contact your RM."
+          )
+          return render_error("account_suspended", payload[:message], status: :forbidden, details: payload[:details])
         end
 
         user.clear_otp_lockout!
@@ -118,7 +121,10 @@ module Api
         user = session.user
         return render_error("account_disabled", "This account has been disabled.", status: :forbidden) if user.disabled?
         return render_error("account_unapproved", Onboarding::UNAPPROVED, status: :forbidden) if user.firm.pending?
-        return render_error("account_suspended", "This account is suspended.", status: :forbidden) if user.firm.suspended?
+        if user.firm.suspended?
+          payload = user.firm.account_suspended_payload(manual_message: "This account is suspended.")
+          return render_error("account_suspended", payload[:message], status: :forbidden, details: payload[:details])
+        end
 
         rotated = session.rotate_if_matches!(digest)
         return render_error("unauthorized", "Sign in again.", status: :unauthorized) if rotated.nil?

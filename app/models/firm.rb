@@ -37,6 +37,10 @@ class Firm < ApplicationRecord
     inverse_of: :blocked_firm
   has_many :hidden_listings, ->(firm) { unscope(where: :firm_id).where(firm_id: firm.id) },
     dependent: :delete_all
+  # Warnings before the reports that point at them. delete_all skips the
+  # nullify callback, so the foreign key is ON DELETE SET NULL.
+  has_many :broker_warnings, ->(firm) { unscope(where: :firm_id).where(firm_id: firm.id) },
+    dependent: :delete_all
   has_many :broker_reports, ->(firm) { unscope(where: :firm_id).where(firm_id: firm.id) },
     dependent: :delete_all
   has_many :reports_received, -> { unscope(where: :firm_id) },
@@ -106,6 +110,7 @@ class Firm < ApplicationRecord
   validates :pincode, format: { with: /\A\d{6}\z/ }, allow_blank: true
   validates :pan, format: { with: /\A[A-Z]{5}\d{4}[A-Z]\z/, message: "is not a valid PAN" }, allow_blank: true
   validates :suspension_reason, presence: true, if: :suspended?
+  validates :suspension_kind, inclusion: { in: %w[manual moderation] }, allow_nil: true
 
   validate :logo_is_a_reasonable_image
 
@@ -189,8 +194,16 @@ class Firm < ApplicationRecord
     end
 
     was_pending = pending?
+    # Activate is the other way a moderation suspension ends. Reset the count
+    # the same way Lift Now does, or the firm stays at 3 of 3 for a year.
+    resetting_warnings = suspension_kind == "moderation"
     transaction do
-      update!(status: :active, activated_at: Time.current, suspended_at: nil, suspension_reason: nil)
+      changes = {
+        status: :active, activated_at: Time.current,
+        suspended_at: nil, suspended_until: nil, suspension_reason: nil, suspension_kind: nil
+      }
+      changes[:warnings_reset_at] = Time.current if resetting_warnings
+      update!(changes)
       AuditEvent.record!(actor:, subject: self, action: "firm.activated")
     end
     OnboardingMailer.approved(registration.id).deliver_later if was_pending && registration
@@ -198,9 +211,32 @@ class Firm < ApplicationRecord
 
   def suspend!(reason:, actor: nil)
     transaction do
-      update!(status: :suspended, suspended_at: Time.current, suspension_reason: reason)
-      AuditEvent.record!(actor:, subject: self, action: "firm.suspended", metadata: { reason: })
+      update!(
+        status: :suspended, suspended_at: Time.current, suspension_reason: reason,
+        suspension_kind: "manual", suspended_until: nil
+      )
+      AuditEvent.record!(actor:, subject: self, action: "firm.suspended", metadata: { reason:, kind: "manual" })
     end
+  end
+
+  # Not withdrawn, inside the last 12 months, and after the last moderation
+  # suspension ended. That end resets the count.
+  def counting_warnings
+    since = [ 12.months.ago, warnings_reset_at ].compact.max
+    broker_warnings.where(withdrawn_at: nil).where(created_at: since..)
+  end
+
+  # Sign-in and every authenticated request. Manual suspensions keep the
+  # message they already had. `manual_message` differs on refresh.
+  def account_suspended_payload(manual_message:)
+    kind = suspension_kind == "moderation" ? "moderation" : "manual"
+    message = if kind == "moderation" && suspended_until.present?
+      "This account is suspended until #{Moderation::Clock.stamp(suspended_until)}. " \
+        "Your super admin has the details by email."
+    else
+      manual_message
+    end
+    { message:, details: { kind:, until: suspended_until&.iso8601 } }
   end
 
   private

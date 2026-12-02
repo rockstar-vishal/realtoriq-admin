@@ -19,7 +19,8 @@
 
       <div class="flex items-center gap-6">
         <% awaiting = OnboardingApplication.awaiting.count %>
-        <% [["Firms", admin_firms_path, nil], ["Applications", admin_applications_path, awaiting], ["Plans", admin_plans_path, nil], ["Trainings", admin_trainings_path, nil], ["Masters", admin_masters_cities_path, nil]].each do |label, path, count| %>
+        <% new_reports = BrokerReport.status_new.count %>
+        <% [["Firms", admin_firms_path, nil], ["Applications", admin_applications_path, awaiting], ["Reports", admin_reports_path, new_reports], ["Plans", admin_plans_path, nil], ["Trainings", admin_trainings_path, nil], ["Masters", admin_masters_cities_path, nil]].each do |label, path, count| %>
           <%= link_to path,
                 class: "text-[14px] no-underline hover:text-[var(--color-accent)] #{'text-[var(--color-accent)]' if current_page_section?(path)}" do %>
             <%= label %>

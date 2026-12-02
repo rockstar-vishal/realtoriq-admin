@@ -41,6 +41,7 @@ Rails.application.routes.draw do
       member do
         patch :activate
         patch :suspend
+        patch :lift
       end
 
       scope module: :firms do
@@ -63,6 +64,18 @@ Rails.application.routes.draw do
           end
         end
       end
+    end
+
+    resources :reports, only: %i[index show] do
+      member do
+        patch :mark_in_review
+        patch :dismiss
+        post :warn
+      end
+    end
+
+    resources :warnings, only: [] do
+      member { patch :withdraw }
     end
 
     resources :plans, except: %i[show]

@@ -1,0 +1,18 @@
+<%= @reporter_firm.name %> has reported <%= @reported.name %>
+
+Reported firm: <%= @reported.name %> · <%= @reported.code %>
+<%= @warning_count %> of 3 warnings · <%= pluralize(@report_count, "report") %> in 12 months
+
+Reported by: <%= @reporter.name %>, <%= @reporter.role.to_s.humanize.downcase %>, <%= @reporter_firm.name %> · <%= @reporter_firm.code %>
+<%= @reporter.mobile %>
+
+Reason: <%= @reason %> · <%= @report.also_blocked? ? "also blocked them" : "did not block them" %>
+Listing: <%= @listing %>
+Filed: <%= @filed %>
+
+Their words:
+> <%= @report.body.gsub("\n", "\n> ") %>
+
+Review in Ops Panel: <%= @url %>
+
+Internal alert. The report text is the broker's own words and may contain personal details: keep it inside the team. Never share the reporter's name with the reported firm.

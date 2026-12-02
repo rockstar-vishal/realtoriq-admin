@@ -186,12 +186,16 @@ Checked on every authenticated request, so handle them globally:
 | Code | Status | Meaning |
 | --- | --- | --- |
 | `unauthorized` | 401 | No token, malformed token, or the session was revoked |
-| `account_suspended` | 403 | Ops suspended the firm. Sign the user out |
+| `account_suspended` | 403 | Ops suspended the firm. `details.kind` is `manual` or `moderation`. `details.until` is an ISO8601 time, or null. A moderation suspension says it lasts until that time. Sign the user out |
 | `account_disabled` | 403 | This user specifically |
 | `subscription_lapsed` | **402** | The firm's plan expired. Not an auth failure — show a billing wall |
 
 `account_suspended` applies to a **live** access token, not only at sign-in — a
-firm suspended mid-session starts failing on the next call.
+firm suspended mid-session starts failing on the next call. `details.kind` is
+`manual` or `moderation`, and `details.until` is the ISO8601 end of a moderation
+suspension, or null. Manual suspensions keep the message "This account is
+suspended. Contact your RM." A moderation suspension says "This account is
+suspended until {d Mon yyyy, h:mm AM}. Your super admin has the details by email."
 
 ---
 
@@ -2771,7 +2775,7 @@ Switch on `code`. The `message` is for humans and may be reworded.
 | `rate_limited` | 429 | Too many code requests for this mobile or from this IP |
 | `delivery_failed` | 503 | The SMS provider refused |
 | `unauthorized` | 401 | Missing, malformed or revoked token |
-| `account_suspended` | 403 | Firm suspended. Sign out |
+| `account_suspended` | 403 | Firm suspended. `details.kind` is `manual` or `moderation`; `details.until` is ISO8601 or null. Sign out |
 | `account_disabled` | 403 | This user |
 | `subscription_lapsed` | **402** | Billing wall, not an auth wall |
 | `forbidden_role` | 403 | The role may not do this |

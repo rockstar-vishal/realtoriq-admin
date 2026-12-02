@@ -2,7 +2,7 @@
 
 module Admin
   class FirmsController < BaseController
-    before_action :set_firm, only: %i[show edit update activate suspend]
+    before_action :set_firm, only: %i[show edit update activate suspend lift]
 
     def index
       scope = Firm.search(params[:q])
@@ -14,7 +14,7 @@ module Admin
     end
 
     def show
-      @tab = params[:tab].presence_in(%w[overview verification users subscription]) || "overview"
+      @tab = params[:tab].presence_in(%w[overview verification users subscription moderation]) || "overview"
       @channels = @firm.contact_channels.ordered
       @users = @firm.users.active_first
     end
@@ -66,6 +66,17 @@ module Admin
 
       @firm.suspend!(reason:, actor: current_admin)
       redirect_to admin_firm_path(@firm), notice: "#{@firm.name} suspended."
+    end
+
+    def lift
+      unless @firm.suspended? && @firm.suspension_kind == "moderation"
+        redirect_to admin_firm_path(@firm, tab: "moderation"), alert: "Only a moderation suspension can be lifted here."
+        return
+      end
+
+      Moderation::LiftSuspension.call(firm: @firm, actor: current_admin)
+      redirect_to admin_firm_path(@firm, tab: "moderation"),
+        notice: "#{@firm.name} is active. The warning count has reset."
     end
 
     private

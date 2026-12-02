@@ -21,6 +21,8 @@ module Facebook
     retry_on DeliveryFailed, wait: :polynomially_longer, attempts: 5
 
     def perform(firm_id)
+      return if Firm.find_by(id: firm_id)&.suspended?
+
       state = FacebookImportAlertState.for_firm!(firm_id)
       claimed_at = nil
       previous = nil

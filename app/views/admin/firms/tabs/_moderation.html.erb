@@ -1,0 +1,102 @@
+<% warnings = firm.broker_warnings.includes(:admin_user, :withdrawn_by_admin).order(created_at: :desc) %>
+<% counting = firm.counting_warnings.order(created_at: :desc) %>
+<% against = firm.reports_received.includes(:firm, :reporter_user).order(created_at: :desc) %>
+<% filed = firm.broker_reports.includes(:reported_firm, :reporter_user).order(created_at: :desc) %>
+
+<section class="mb-8">
+  <h2 class="section-title">Suspension</h2>
+  <hr class="rule">
+  <% if firm.suspended? && firm.suspension_kind == "moderation" %>
+    <p class="mt-3 text-[14px]">
+      Moderation suspension until <%= Moderation::Clock.stamp(firm.suspended_until) %>.
+      <%= firm.suspension_reason %>
+    </p>
+    <%= button_to "Lift Now", lift_admin_firm_path(firm), method: :patch, class: "btn btn-primary mt-3" %>
+  <% elsif firm.suspended? %>
+    <p class="mt-3 text-[14px]">
+      Manual suspension<%= " since #{firm.suspended_at&.strftime("%-d %b %Y")}" if firm.suspended_at %>.
+      <%= firm.suspension_reason %> It does not lift itself.
+    </p>
+  <% else %>
+    <p class="mt-3 text-[14px] text-[var(--color-neutral-700)]">Not suspended.</p>
+  <% end %>
+</section>
+
+<section class="mb-8">
+  <h2 class="section-title">Warnings</h2>
+  <hr class="rule">
+  <p class="mt-3 text-[13px] text-[var(--color-neutral-600)]"><%= counting.size %> of 3 counting. Withdrawn warnings stay on the list and do not count.</p>
+  <% if warnings.any? %>
+    <ul class="mt-3 flex flex-col gap-3 text-[14px]">
+      <% warnings.each do |warning| %>
+        <li>
+          <strong>Warning <%= warning.sequence %></strong>
+          · <%= Moderation::Clock.date(warning.created_at) %>
+          · <%= warning.admin_user.display_name %>
+          <% if warning.suspends? %><span class="tag tag-solid">Suspended the firm</span><% end %>
+          <% if warning.emailed_at.nil? %><span class="tag tag-neutral">Not emailed</span><% end %>
+          <% if warning.withdrawn? %>
+            <span class="tag tag-neutral">Withdrawn</span>
+            <div class="text-[var(--color-neutral-600)]"><%= warning.withdraw_note %></div>
+          <% else %>
+            <button type="button" class="btn btn-ghost" data-action="dialog#open" data-dialog-id-param="withdraw-<%= warning.id %>">Withdraw…</button>
+            <%= render "admin/warnings/withdraw_dialog", warning: %>
+          <% end %>
+          <div class="mt-1 whitespace-pre-line text-[var(--color-neutral-800)]"><%= warning.message %></div>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p class="mt-3 text-[14px] text-[var(--color-neutral-700)]">No warnings yet.</p>
+  <% end %>
+</section>
+
+<section class="mb-8">
+  <h2 class="section-title">Reports against this firm</h2>
+  <hr class="rule">
+  <% if against.any? %>
+    <table class="table mt-3">
+      <thead>
+        <tr><th>Filed</th><th>By</th><th>Reason</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        <% against.each do |report| %>
+          <tr>
+            <td><%= Moderation::Clock.stamp(report.created_at) %></td>
+            <td><%= report.firm.display_name %> · <%= report.reporter_user.name %></td>
+            <td><span class="tag tag-neutral"><%= Moderation::Labels.reason(report.reason) %></span></td>
+            <td><%= report.status.humanize %></td>
+            <td><%= link_to "Review", admin_report_path(report), class: "btn btn-secondary" %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% else %>
+    <p class="mt-3 text-[14px] text-[var(--color-neutral-700)]">None.</p>
+  <% end %>
+</section>
+
+<section>
+  <h2 class="section-title">Reports this firm filed</h2>
+  <hr class="rule">
+  <% if filed.any? %>
+    <table class="table mt-3">
+      <thead>
+        <tr><th>Filed</th><th>About</th><th>Reason</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        <% filed.each do |report| %>
+          <tr>
+            <td><%= Moderation::Clock.stamp(report.created_at) %></td>
+            <td><%= report.reported_firm.display_name %></td>
+            <td><span class="tag tag-neutral"><%= Moderation::Labels.reason(report.reason) %></span></td>
+            <td><%= report.status.humanize %></td>
+            <td><%= link_to "Review", admin_report_path(report), class: "btn btn-secondary" %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% else %>
+    <p class="mt-3 text-[14px] text-[var(--color-neutral-700)]">None.</p>
+  <% end %>
+</section>

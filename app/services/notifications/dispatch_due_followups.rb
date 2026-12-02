@@ -66,6 +66,7 @@ module Notifications
     def notify(lead)
       user = lead.assigned_user
       return false if user.nil? || user.disabled?
+      return false if lead.firm.suspended?
 
       result = Current.set(firm: lead.firm, user:) do
         Record.call(

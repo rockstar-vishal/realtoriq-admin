@@ -37,6 +37,9 @@ staging:
   failed_jobs_alert:
     class: Ops::FailedJobsAlertJob
     schedule: every 15 minutes
+  lift_expired_suspensions:
+    class: Moderation::LiftExpiredSuspensionsJob
+    schedule: every 15 minutes
 
 production:
   onboarding_purge:
@@ -68,4 +71,7 @@ production:
     schedule: at 3am every day
   failed_jobs_alert:
     class: Ops::FailedJobsAlertJob
+    schedule: every 15 minutes
+  lift_expired_suspensions:
+    class: Moderation::LiftExpiredSuspensionsJob
     schedule: every 15 minutes

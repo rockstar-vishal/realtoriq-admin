@@ -22,6 +22,12 @@ module Notifications
     end
 
     def call
+      # Nothing goes out to a suspended firm: no inbox row and no push.
+      # The reporter of a review note is a different firm, so that still sends.
+      if user.firm&.suspended?
+        return Result.new(ok?: true, created: false, skipped: true, deliveries: [])
+      end
+
       if !force && user.notification_mode == "none"
         return Result.new(ok?: true, created: false, skipped: true, deliveries: [])
       end

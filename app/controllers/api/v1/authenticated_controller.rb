@@ -49,8 +49,10 @@ module Api
         end
 
         if current_firm.suspended?
-          return render_error("account_suspended", "This account is suspended. Contact your RM.",
-                              status: :forbidden)
+          payload = current_firm.account_suspended_payload(
+            manual_message: "This account is suspended. Contact your RM."
+          )
+          return render_error("account_suspended", payload[:message], status: :forbidden, details: payload[:details])
         end
 
         return if current_firm.current_subscription&.entitled?
