@@ -111,10 +111,10 @@ RSpec.describe Inventory::MatchInventory do
 
   it "gives a marketplace property the listing firm's phone lines and withholds them on own stock" do
     lead = sale_lead(ready_type)
-    create(:contact_channel, :mobile, firm: other_firm, value: "+919800011122")
-    create(:contact_channel, :whatsapp, firm: other_firm, value: "+919800011133")
-    create(:contact_channel, :mobile, firm:, value: "+919800011144")
-    create(:contact_channel, :whatsapp, firm:, value: "+919800011155")
+    create(:contact_channel, :mobile, :verified, firm: other_firm, value: "+919800011122")
+    create(:contact_channel, :whatsapp, :verified, firm: other_firm, value: "+919800011133")
+    create(:contact_channel, :mobile, :verified, firm:, value: "+919800011144")
+    create(:contact_channel, :whatsapp, :verified, firm:, value: "+919800011155")
     shared = create(:property, firm: other_firm, typology: two_bhk, price: 10_000_000, listed_on_marketplace: true,
       city:, locality:)
     own = create(:property, firm:, typology: two_bhk, price: 10_000_000, city:, locality:)

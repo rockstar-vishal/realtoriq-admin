@@ -60,6 +60,8 @@ RSpec.describe Firm do
       expect(firm).to be_suspended
       expect(firm.suspension_reason).to eq("Payment overdue")
       expect(firm.suspended_at).to be_present
+      expect(firm.suspension_kind).to eq("manual")
+      expect(firm.suspended_until).to be_nil
     end
 
     it "clears the suspension when reactivated" do
@@ -69,7 +71,38 @@ RSpec.describe Firm do
       expect(firm).to be_active
       expect(firm.suspended_at).to be_nil
       expect(firm.suspension_reason).to be_nil
+      expect(firm.suspension_kind).to be_nil
+      expect(firm.suspended_until).to be_nil
       expect(firm.activated_at).to be_present
+    end
+
+    it "resets the warning count when activate ends a moderation suspension" do
+      Current.firm = firm
+      firm.broker_warnings.create!(admin_user: create(:admin_user), message: "One", sequence: 1)
+      firm.update!(
+        status: "suspended", suspension_kind: "moderation", suspended_at: Time.current,
+        suspended_until: 30.days.from_now,
+        suspension_reason: "Three warnings in 12 months (latest: Other)"
+      )
+
+      firm.activate!
+
+      expect(firm.reload).to be_active
+      expect(firm.suspension_kind).to be_nil
+      expect(firm.counting_warnings.count).to eq(0)
+    end
+
+    it "does not change the warning count when activate ends a manual suspension" do
+      Current.firm = firm
+      firm.broker_warnings.create!(admin_user: create(:admin_user), message: "One", sequence: 1)
+      firm.update!(warnings_reset_at: 3.days.ago.change(usec: 0))
+      stamp = firm.reload.warnings_reset_at
+      firm.suspend!(reason: "Payment overdue")
+
+      firm.activate!
+
+      expect(firm.reload.warnings_reset_at).to eq(stamp)
+      expect(firm.counting_warnings.count).to eq(1)
     end
 
     it "writes an audit event for each transition" do

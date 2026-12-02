@@ -26,6 +26,27 @@ class Firm < ApplicationRecord
   has_many :facebook_oauth_attempts, dependent: :delete_all
   has_many :facebook_import_alert_states, dependent: :delete_all
 
+  # These name a user, so they go before users. The lambda puts firm_id back
+  # after unscope: unscope alone would also drop the association key and
+  # delete every tenant's rows. blocks_received and reports_received are the
+  # other firm's rows that point at this firm.
+  has_many :firm_blocks, ->(firm) { unscope(where: :firm_id).where(firm_id: firm.id) },
+    dependent: :delete_all
+  has_many :blocks_received, -> { unscope(where: :firm_id) },
+    class_name: "FirmBlock", foreign_key: :blocked_firm_id, dependent: :delete_all,
+    inverse_of: :blocked_firm
+  has_many :hidden_listings, ->(firm) { unscope(where: :firm_id).where(firm_id: firm.id) },
+    dependent: :delete_all
+  # Warnings before the reports that point at them. delete_all skips the
+  # nullify callback, so the foreign key is ON DELETE SET NULL.
+  has_many :broker_warnings, ->(firm) { unscope(where: :firm_id).where(firm_id: firm.id) },
+    dependent: :delete_all
+  has_many :broker_reports, ->(firm) { unscope(where: :firm_id).where(firm_id: firm.id) },
+    dependent: :delete_all
+  has_many :reports_received, -> { unscope(where: :firm_id) },
+    class_name: "BrokerReport", foreign_key: :reported_firm_id, dependent: :delete_all,
+    inverse_of: :reported_firm
+
   # Join rows first: a user destroy would otherwise hit RESTRICT on this table
   # if the association order ran the other way.
   has_many :user_managers, dependent: :destroy
@@ -89,6 +110,7 @@ class Firm < ApplicationRecord
   validates :pincode, format: { with: /\A\d{6}\z/ }, allow_blank: true
   validates :pan, format: { with: /\A[A-Z]{5}\d{4}[A-Z]\z/, message: "is not a valid PAN" }, allow_blank: true
   validates :suspension_reason, presence: true, if: :suspended?
+  validates :suspension_kind, inclusion: { in: %w[manual moderation] }, allow_nil: true
 
   validate :logo_is_a_reasonable_image
 
@@ -102,6 +124,16 @@ class Firm < ApplicationRecord
   # Other firms' marketplace. The review demo firm is public, so it is neither
   # a source nor a viewer. Active firms only — a suspended firm is already out.
   scope :marketplace_eligible, -> { active.where(review_demo: false) }
+
+  # Firms this viewer may see on the marketplace. Excludes itself, the review
+  # demo, anyone not eligible, and a block in either direction. One place, so
+  # a block cannot be forgotten on a single screen.
+  def self.marketplace_visible_to(viewer)
+    return none if viewer.nil? || viewer.review_demo? || !viewer.active?
+
+    marketplace_eligible.where.not(id: viewer.id)
+      .where.not(id: FirmBlock.hidden_firm_ids_for(viewer.id).select(:id))
+  end
 
   # An EXISTS subquery rather than a join onto :users. A join would inherit
   # User's FirmScoped default scope and match nothing whenever the caller
@@ -162,8 +194,16 @@ class Firm < ApplicationRecord
     end
 
     was_pending = pending?
+    # Activate is the other way a moderation suspension ends. Reset the count
+    # the same way Lift Now does, or the firm stays at 3 of 3 for a year.
+    resetting_warnings = suspension_kind == "moderation"
     transaction do
-      update!(status: :active, activated_at: Time.current, suspended_at: nil, suspension_reason: nil)
+      changes = {
+        status: :active, activated_at: Time.current,
+        suspended_at: nil, suspended_until: nil, suspension_reason: nil, suspension_kind: nil
+      }
+      changes[:warnings_reset_at] = Time.current if resetting_warnings
+      update!(changes)
       AuditEvent.record!(actor:, subject: self, action: "firm.activated")
     end
     OnboardingMailer.approved(registration.id).deliver_later if was_pending && registration
@@ -171,9 +211,32 @@ class Firm < ApplicationRecord
 
   def suspend!(reason:, actor: nil)
     transaction do
-      update!(status: :suspended, suspended_at: Time.current, suspension_reason: reason)
-      AuditEvent.record!(actor:, subject: self, action: "firm.suspended", metadata: { reason: })
+      update!(
+        status: :suspended, suspended_at: Time.current, suspension_reason: reason,
+        suspension_kind: "manual", suspended_until: nil
+      )
+      AuditEvent.record!(actor:, subject: self, action: "firm.suspended", metadata: { reason:, kind: "manual" })
     end
+  end
+
+  # Not withdrawn, inside the last 12 months, and after the last moderation
+  # suspension ended. That end resets the count.
+  def counting_warnings
+    since = [ 12.months.ago, warnings_reset_at ].compact.max
+    broker_warnings.where(withdrawn_at: nil).where(created_at: since..)
+  end
+
+  # Sign-in and every authenticated request. Manual suspensions keep the
+  # message they already had. `manual_message` differs on refresh.
+  def account_suspended_payload(manual_message:)
+    kind = suspension_kind == "moderation" ? "moderation" : "manual"
+    message = if kind == "moderation" && suspended_until.present?
+      "This account is suspended until #{Moderation::Clock.stamp(suspended_until)}. " \
+        "Your super admin has the details by email."
+    else
+      manual_message
+    end
+    { message:, details: { kind:, until: suspended_until&.iso8601 } }
   end
 
   private

@@ -144,7 +144,8 @@ module Inventory
 
       scope = Property.unscoped
         .where(listed_on_marketplace: true, status: "available", listing_for: lead.transaction_type)
-        .where(firm_id: Firm.marketplace_eligible.where.not(id: Current.firm_id).select(:id))
+        .where(firm_id: Firm.marketplace_visible_to(Current.firm).select(:id))
+        .where.not(id: HiddenListing.property_ids_for(Current.firm_id))
       scope = properties_in_category(scope)
       records = Property.unscoped.where(id: property_ids(scope)).includes(:typology, :firm, :city, :locality).to_a
       records
@@ -247,7 +248,8 @@ module Inventory
       breakdown = ranked[:breakdown]
       shared = property.firm_id != Current.firm_id
       card = shared ? PropertyCard.for(property) : nil
-      firm_channels = shared ? channels[property.firm_id] || [] : []
+      blocked = shared && blocked_firm?(property.firm_id)
+      firm_channels = shared && !blocked ? channels[property.firm_id] || {} : {}
       {
         kind: "property",
         id: property.id,
@@ -256,8 +258,10 @@ module Inventory
         listing_for: property.listing_for,
         marketplace: shared,
         listed_by: shared ? card[:firm_name] : nil,
-        listed_mobile: shared ? channel_value(firm_channels, "mobile") : nil,
-        listed_whatsapp: shared ? channel_value(firm_channels, "whatsapp") : nil,
+        listed_by_firm_id: shared ? property.firm_id : nil,
+        blocked:,
+        listed_mobile: shared ? firm_channels[:mobile] : nil,
+        listed_whatsapp: shared ? firm_channels[:whatsapp] : nil,
         city: shared ? card[:city] : property.city&.name,
         locality: shared ? card[:locality] : property.locality&.name,
         price: property.price,
@@ -357,17 +361,17 @@ module Inventory
       row.except(:floor, :configuration_names, :sort)
     end
 
-    # The same lines as the marketplace property card. One mobile and one
-    # WhatsApp per firm. Unscoped because these firms are not the tenant.
+    # Verified lines of firms this viewer can see. One mobile and one WhatsApp.
     def listing_channels(properties)
-      firm_ids = properties.map(&:firm_id).uniq
-      return {} if firm_ids.empty?
-
-      ContactChannel.unscoped.where(firm_id: firm_ids).group_by(&:firm_id)
+      Firms::PublicContacts.for(properties.map(&:firm_id))
     end
 
-    def channel_value(channels, kind)
-      channels.find { |channel| channel.kind == kind }&.value
+    def blocked_firm?(firm_id)
+      blocked_firm_ids.include?(firm_id)
+    end
+
+    def blocked_firm_ids
+      @blocked_firm_ids ||= FirmBlock.outbound_blocked_ids(Current.firm_id)
     end
 
     def mapped_project_ids

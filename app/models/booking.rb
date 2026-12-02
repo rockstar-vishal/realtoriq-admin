@@ -293,6 +293,7 @@ class Booking < ApplicationRecord
     return true if listing.firm_id == firm.id
     return false unless listing.listed_on_marketplace?
     return false if firm.review_demo?
+    return false if FirmBlock.blocking?(firm.id, listing.firm_id)
 
     Firm.marketplace_eligible.exists?(id: listing.firm_id)
   end

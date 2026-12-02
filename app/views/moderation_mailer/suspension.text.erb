@@ -1,0 +1,20 @@
+Warning 3 of 3 · Suspended for 30 days
+
+Hello <%= @recipient.name %>,
+
+After a third warning in 12 months about your marketplace listings, <%= @firm.name %>'s access to RealtorIQ is suspended from <%= Moderation::Clock.stamp(@firm.suspended_at) %> to <%= Moderation::Clock.stamp(@firm.suspended_until) %>.
+
+> <%= @warning.message.gsub("\n", "\n> ") %>
+
+Until <%= @until_date %>
+- Nobody at your firm can sign in to the app.
+- Your listings and leads are off the marketplace and matches.
+- Your website and client links are offline.
+- New leads are saved and will be waiting for you.
+
+Access returns automatically when the suspension ends, and your warning count starts again from zero. Your subscription period is not extended.
+
+Think We Got It Wrong?
+Reply to this email. Our team will review it and can lift the suspension early.
+
+Reports are confidential. We don't share who reported your firm.

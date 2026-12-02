@@ -27,8 +27,12 @@ module Ops
       mark.update!(last_reported_at: payload[:newest], last_emailed_at: Time.current)
     end
 
-    def recipient
+    def self.alert_email
       ENV["OPS_ALERT_EMAIL"].presence || (Rails.env.production? ? DEFAULT_RECIPIENT : nil)
+    end
+
+    def recipient
+      self.class.alert_email
     end
 
     private

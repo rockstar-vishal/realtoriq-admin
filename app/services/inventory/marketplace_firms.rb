@@ -12,9 +12,9 @@ module Inventory
       return [] unless property.listed_on_marketplace? && property.available?
       return [] if Current.firm&.review_demo? || property.firm&.review_demo?
 
-      firms = Firm.marketplace_eligible.where(id: firm_ids).order(:name).to_a
-      channels = ContactChannel.unscoped.where(firm_id: firms.map(&:id)).group_by(&:firm_id)
-      firms.map { |firm| payload(firm, channels[firm.id] || []) }
+      firms = Firm.marketplace_visible_to(Current.firm).where(id: firm_ids).order(:name).to_a
+      contacts = Firms::PublicContacts.for(firms.map(&:id))
+      firms.map { |firm| payload(firm, contacts[firm.id] || {}) }
     end
 
     private
@@ -27,7 +27,7 @@ module Inventory
 
     def mapped_firm_ids
       LeadProperty.unscoped
-        .where(property_id: property.id, firm_id: Firm.marketplace_eligible.select(:id))
+        .where(property_id: property.id, firm_id: Firm.marketplace_visible_to(Current.firm).select(:id))
         .where.not(firm_id: property.firm_id)
         .distinct
         .pluck(:firm_id)
@@ -37,17 +37,14 @@ module Inventory
       MarketplaceLeadMatches.new(property:).scored_rows.filter_map { |row| row[:firm_id] }
     end
 
-    def payload(firm, channels)
+    def payload(firm, contacts)
       {
         id: firm.id,
         name: firm.name,
-        mobile: channel_value(channels, "mobile"),
-        whatsapp: channel_value(channels, "whatsapp")
+        mobile: contacts[:mobile],
+        whatsapp: contacts[:whatsapp],
+        blocked: false
       }
-    end
-
-    def channel_value(channels, kind)
-      channels.find { |channel| channel.kind == kind }&.value
     end
   end
 end

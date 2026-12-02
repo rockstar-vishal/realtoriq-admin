@@ -1,0 +1,15 @@
+Warning <%= @warning.sequence %> of 3
+
+Hello <%= @recipient.name %>,
+
+Other brokers reported some of <%= @firm.name %>'s marketplace listings, and our team reviewed them. Here's what we found:
+
+> <%= @warning.message.gsub("\n", "\n> ") %>
+
+What This Means
+This is your firm's <%= @warning.sequence.ordinalize %> warning in the last 12 months. A 3rd suspends <%= @firm.name %> for 30 days: nobody at your firm can sign in, your listings leave the marketplace, and your website and client links go offline.
+
+Think We Got It Wrong?
+Reply to this email. Our team will look again and can withdraw the warning.
+
+Reports are confidential. We don't share who reported your firm.

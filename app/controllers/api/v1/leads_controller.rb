@@ -249,7 +249,7 @@ module Api
       def filtered_scope
         scope = visible_leads
           .includes(:lead_status, :property_type, :lead_source, :assigned_user, :typologies, localities: :city)
-          .search(params[:q])
+          .search(params[:q], rank: params[:sort].blank? || params[:sort] == DEFAULT_SORT)
           .named_like(params[:name])
           .mobile_like(params[:mobile])
           .email_like(params[:email])

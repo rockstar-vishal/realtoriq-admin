@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+  <body style="margin:0;background:#F4F4F5;font-family:Inter,system-ui,sans-serif;color:#0A0A0A;">
+    <div style="padding:24px;">
+      <div style="background:#FFFFFF;border:1px solid #E4E4E7;border-radius:12px;padding:24px;">
+        <p style="margin:0 0 16px;font-size:20px;font-weight:700;line-height:28px;"><%= @reporter_firm.name %> has reported <%= @reported.name %></p>
+        <table style="border-collapse:collapse;font-size:14px;line-height:20px;width:100%;">
+          <tbody>
+            <tr>
+              <th scope="row" style="text-align:left;color:#71717A;font-weight:500;padding:6px 16px 6px 0;vertical-align:top;width:130px;">Reported firm</th>
+              <td style="padding:6px 0;">
+                <%= @reported.name %> · <%= @reported.code %><br>
+                <span style="color:#B45309;font-weight:600;"><%= @warning_count %> of 3 warnings · <%= pluralize(@report_count, "report") %> in 12 months</span>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align:left;color:#71717A;font-weight:500;padding:6px 16px 6px 0;vertical-align:top;">Reported by</th>
+              <td style="padding:6px 0;">
+                <%= @reporter.name %>, <%= @reporter.role.to_s.humanize.downcase %>, <%= @reporter_firm.name %> · <%= @reporter_firm.code %><br>
+                <%= @reporter.mobile %>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align:left;color:#71717A;font-weight:500;padding:6px 16px 6px 0;vertical-align:top;">Reason</th>
+              <td style="padding:6px 0;"><%= @reason %> · <%= @report.also_blocked? ? "also blocked them" : "did not block them" %></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align:left;color:#71717A;font-weight:500;padding:6px 16px 6px 0;vertical-align:top;">Listing</th>
+              <td style="padding:6px 0;"><%= @listing %></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align:left;color:#71717A;font-weight:500;padding:6px 16px 6px 0;vertical-align:top;">Filed</th>
+              <td style="padding:6px 0;"><%= @filed %></td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="margin:16px 0 6px;font-size:13px;font-weight:600;color:#71717A;">Their words</p>
+        <blockquote style="margin:0;padding:12px 14px;background:#FAFAFA;border:1px solid #E4E4E7;border-radius:8px;font-size:14px;line-height:21px;color:#3F3F46;white-space:pre-line;"><%= @report.body %></blockquote>
+        <p style="margin:16px 0 0;">
+          <a href="<%= @url %>" style="display:inline-block;height:44px;line-height:44px;padding:0 18px;border-radius:8px;background:#4338CA;color:#FFFFFF;font-weight:600;font-size:15px;text-decoration:none;">Review in Ops Panel</a>
+        </p>
+        <p style="margin:16px 0 0;font-size:12px;line-height:18px;color:#71717A;">Internal alert. The report text is the broker's own words and may contain personal details: keep it inside the team. Never share the reporter's name with the reported firm.</p>
+      </div>
+    </div>
+  </body>
+</html>

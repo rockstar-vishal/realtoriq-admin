@@ -1,0 +1,18 @@
+<dialog id="withdraw-<%= warning.id %>"
+        class="dialog backdrop:bg-[color-mix(in_srgb,var(--color-neutral-900)_50%,transparent)]"
+        aria-labelledby="withdraw-title-<%= warning.id %>">
+  <h2 id="withdraw-title-<%= warning.id %>" class="font-heading font-extrabold text-[20px]">Withdraw warning <%= warning.sequence %></h2>
+  <p class="text-[14px] text-[var(--color-neutral-800)]">
+    This lowers the count. It does not lift a suspension. Use Lift Now for that.
+  </p>
+  <%= form_with url: withdraw_admin_warning_path(warning), method: :patch, class: "flex flex-col gap-3" do %>
+    <div class="field">
+      <%= label_tag "note-#{warning.id}", "Note *" %>
+      <%= text_area_tag :note, nil, id: "note-#{warning.id}", class: "input", required: true %>
+    </div>
+    <div class="flex justify-end gap-2">
+      <button type="button" class="btn btn-secondary" data-action="dialog#close">Keep the warning</button>
+      <%= submit_tag "Withdraw warning", class: "btn btn-danger" %>
+    </div>
+  <% end %>
+</dialog>

@@ -363,4 +363,23 @@ RSpec.describe "Public registration" do
       expect(Nokogiri::HTML(response.body).at_css("#contact-mobile")["data-state"]).to eq("idle")
     end
   end
+
+  it "refuses a PAN or GST that belongs to a firm under a moderation suspension" do
+    until_at = Time.zone.parse("2027-01-04 11:40")
+    create(:firm, pan: "ABCDE1234F", gst_number: "27ABCDE1234F1Z5").update!(
+      status: "suspended", suspension_kind: "moderation", suspended_at: Time.current,
+      suspended_until: until_at, suspension_reason: "Three warnings in 12 months (latest: Other)"
+    )
+    verify_registration_contact("mobile", "9876543210")
+    verify_registration_contact("email", "asha@example.com")
+    date = Moderation::Clock.date(until_at)
+
+    expect {
+      post "/self-signup", params: registration_fields(city:, locality:, pan: "ABCDE1234F", gst: "27ABCDE1234F1Z5")
+    }.not_to change(Firm, :count)
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.body).to include("This PAN belongs to a firm that is suspended until #{date}.")
+    expect(response.body).to include("This GST belongs to a firm that is suspended until #{date}.")
+  end
 end

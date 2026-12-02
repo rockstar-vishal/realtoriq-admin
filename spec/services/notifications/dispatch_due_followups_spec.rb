@@ -142,4 +142,15 @@ RSpec.describe Notifications::DispatchDueFollowups do
       expect(Notification.across_firms.where(user: other_user).count).to eq(1)
     end
   end
+
+  it "does not push a follow-up to a suspended firm" do
+    described_class.call
+    create(:lead, firm:, assigned_user: assignee, next_action_at: 30.seconds.from_now)
+    firm.suspend!(reason: "Payment overdue")
+
+    travel 1.minute do
+      expect(described_class.call.dispatched).to eq(0)
+      expect(Notification.across_firms.where(user: assignee).count).to eq(0)
+    end
+  end
 end

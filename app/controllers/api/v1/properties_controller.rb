@@ -23,6 +23,7 @@ module Api
       include AttachesPhotos
 
       before_action :set_property, only: %i[show update add_photos remove_photo visitors lead_matches mapped_customers portal_codes]
+      before_action :require_super_admin, only: %i[hide unhide]
 
       def index
         if (message = list_filter_error)
@@ -64,24 +65,46 @@ module Api
 
         scope = Inventory::MarketplaceListings.new(query: params[:q]).scope
         @pagy, records = pagy(scope, limit: per_page)
-        channels = ContactChannel.unscoped
-          .where(firm_id: records.map(&:firm_id), kind: %w[mobile whatsapp])
-          .group_by(&:firm_id)
+        contacts = Firms::PublicContacts.for(records.map(&:firm_id))
 
         render json: {
           properties: records.map { |property|
-            PropertySerializer.marketplace_list(property, channels[property.firm_id] || [])
+            PropertySerializer.marketplace_list(property, contacts[property.firm_id])
           },
           meta: pagination_meta(@pagy)
         }, status: :ok
       end
 
       # Another firm's view of a shared listing. The owning firm uses #show.
+      # Missing, unshared, ineligible, and a block in either direction are the
+      # same 404. The one exception is a listing this firm blocked and already
+      # has on a lead.
       def marketplace
         property = Property.unscoped.includes(:typology, :firm, :city, :locality).find_by(id: params[:id])
-        return render_error("not_found", "Property not found", status: :not_found) unless shared_listing_for_caller?(property)
+        return property_not_found if property.nil?
+        if viewer_blocked_owner?(property) && mapped_to_firm?(property)
+          return render_marketplace(property, blocked: true)
+        end
 
-        render json: { property: PropertySerializer.marketplace(property) }, status: :ok
+        return property_not_found unless shared_listing_for_caller?(property)
+
+        render_marketplace(property, blocked: false)
+      end
+
+      def hide
+        case Brokers::HideListing.hide(viewer: current_firm, user: current_user, property_id: params[:id])
+        when :hidden
+          render json: { hidden: true }, status: :ok
+        when :invalid
+          render_error("invalid_target", "You can't hide this listing.", status: :unprocessable_content)
+        else
+          render_error("not_found", "This Listing Is Not on the Marketplace", status: :not_found)
+        end
+      end
+
+      def unhide
+        Brokers::HideListing.unhide(viewer: current_firm, user: current_user, property_id: params[:id])
+        render json: { hidden: false }, status: :ok
       end
 
       def mapped_customers
@@ -147,12 +170,38 @@ module Api
       end
 
       # The owner must still be allowed to share, and the review demo is
-      # neither a viewer nor a source.
+      # neither a viewer nor a source. A block in either direction is the
+      # same miss as a firm that is not eligible.
       def shared_listing_for_caller?(record)
         return false unless record&.listed_on_marketplace? && record.available?
-        return false if record.firm_id == current_firm.id || current_firm.review_demo?
 
-        Firm.marketplace_eligible.exists?(id: record.firm_id)
+        Firm.marketplace_visible_to(current_firm).exists?(id: record.firm_id)
+      end
+
+      def viewer_blocked_owner?(record)
+        return false if record.nil? || record.firm_id == current_firm.id
+
+        FirmBlock.outbound_blocked_ids(current_firm.id).include?(record.firm_id)
+      end
+
+      def property_not_found
+        render_error("not_found", "Property not found", status: :not_found)
+      end
+
+      def mapped_to_firm?(record)
+        LeadProperty.exists?(property_id: record.id)
+      end
+
+      def render_marketplace(property, blocked:)
+        contacts = if blocked
+          { mobile: nil, whatsapp: nil }
+        else
+          Firms::PublicContacts.for([ property.firm_id ]).fetch(property.firm_id, {})
+        end
+        hidden = HiddenListing.exists?(property_id: property.id)
+        render json: {
+          property: PropertySerializer.marketplace(property, contacts:, hidden:, blocked:)
+        }, status: :ok
       end
 
       def base_scope

@@ -143,10 +143,27 @@ module Onboarding
     def require_tax
       errors.add(:pan, "is not a valid PAN") if pan.present? && !pan.match?(Onboarding::PAN_FORMAT)
       errors.add(:gst, "is not a valid GSTIN") if gst.present? && !gst.match?(Onboarding::GSTIN_FORMAT)
-      return if pan.blank? || gst.blank?
-      return if gst[2, 10] == pan
+      if pan.present? && gst.present? && gst[2, 10] != pan
+        errors.add(:gst, "does not match the PAN")
+      end
+      refuse_moderated_tax(:pan, pan, "PAN")
+      refuse_moderated_tax(:gst, gst, "GST")
+    end
 
-      errors.add(:gst, "does not match the PAN")
+    # A firm still under a moderation suspension cannot be registered again
+    # with the same PAN or GST. Mobiles and emails are already refused.
+    def refuse_moderated_tax(field, value, label)
+      return if value.blank?
+
+      column = field == :pan ? :pan : :gst_number
+      firm = Firm.where(column => value, status: "suspended", suspension_kind: "moderation")
+        .where.not(suspended_until: nil)
+        .order(suspended_until: :desc)
+        .first
+      return if firm.nil?
+
+      date = Moderation::Clock.date(firm.suspended_until)
+      errors.add(field, "This #{label} belongs to a firm that is suspended until #{date}.")
     end
 
     def require_rera

@@ -10,11 +10,11 @@ module Inventory
 
     def scope
       return Property.unscoped.none if Current.firm_id.blank?
-      return Property.unscoped.none if Current.firm&.review_demo?
 
       relation = Property.unscoped
         .where(listed_on_marketplace: true, status: "available")
-        .where(firm_id: Firm.marketplace_eligible.where.not(id: Current.firm_id).select(:id))
+        .where(firm_id: Firm.marketplace_visible_to(Current.firm).select(:id))
+        .where.not(id: HiddenListing.property_ids_for(Current.firm_id))
         .joins("INNER JOIN firms ON firms.id = properties.firm_id")
         .joins("INNER JOIN localities ON localities.id = properties.locality_id")
         .joins("INNER JOIN cities ON cities.id = properties.city_id")

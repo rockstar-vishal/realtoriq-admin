@@ -19,7 +19,8 @@ module Facebook
     end
 
     def call
-      return invalid("This firm is not active.") unless firm.active?
+      # A suspension blocks sign-in, not capture. Pending and churned still refuse.
+      return invalid("This firm is not active.") unless firm.active? || firm.suspended?
       return invalid("This firm has no active super admin.") if actor.nil?
 
       problem = listing_problem

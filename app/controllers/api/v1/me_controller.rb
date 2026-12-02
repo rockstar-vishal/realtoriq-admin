@@ -43,7 +43,8 @@ module Api
             verify_contact_channels: current_user.can_manage_firm_settings?,
             manage_users: current_user.super_admin?,
             manage_projects: current_user.can_manage_projects?,
-            manage_prospects: current_user.manager? || current_user.super_admin?
+            manage_prospects: current_user.manager? || current_user.super_admin?,
+            moderate_brokers: current_user.super_admin?
           },
           limits: {
             devices: current_firm.device_limit,

@@ -64,7 +64,11 @@
   </div>
 <% end %>
 
-<% if @firm.suspended? %>
+<% if @firm.suspended? && @firm.suspended_until.present? %>
+  <div class="mt-5 px-4 py-3 border-l-[3px] border-[var(--color-accent)] bg-[var(--color-accent-100)] text-[13px] text-[var(--color-accent-800)]">
+    Suspended until <%= Moderation::Clock.date(@firm.suspended_until) %> — <%= @firm.suspension_reason %>
+  </div>
+<% elsif @firm.suspended? %>
   <div class="mt-5 px-4 py-3 border-l-[3px] border-[var(--color-accent)] bg-[var(--color-accent-100)] text-[13px] text-[var(--color-accent-800)]">
     Suspended <%= @firm.suspended_at&.strftime("%d %b %Y") %> — <%= @firm.suspension_reason %>
   </div>
@@ -81,7 +85,7 @@
 
 <nav class="flex gap-6 mt-8 border-b-2 border-[var(--color-divider)]">
   <% { "overview" => "Overview", "verification" => "Contacts & verification",
-       "users" => "Users", "subscription" => "Subscription" }.each do |key, label| %>
+       "users" => "Users", "subscription" => "Subscription", "moderation" => "Moderation" }.each do |key, label| %>
     <%= link_to label, admin_firm_path(@firm, tab: key),
           class: "pb-3 -mb-[2px] text-[13px] no-underline border-b-2 #{@tab == key ? "border-[var(--color-accent)] text-[var(--color-accent)] font-extrabold" : "border-transparent text-[var(--color-neutral-700)] hover:text-[var(--color-ink)]"}" %>
   <% end %>

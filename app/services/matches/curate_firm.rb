@@ -57,6 +57,8 @@ module Matches
       boxes = pin_boxes(nearby:)
       return [ [], [] ] if locality_ids.empty? && boxes.empty?
 
+      # The pool applies blocks and hides after its locality cache, so this
+      # firm's digest does not store another firm's hidden rows.
       pool = InventoryPool.call(
         locality_ids:, price_cap:, boxes:, centers: !anchors_on?, hide_listed_copies: anchors_on?
       )

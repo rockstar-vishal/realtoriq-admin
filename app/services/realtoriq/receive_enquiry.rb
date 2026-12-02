@@ -25,7 +25,9 @@ module Realtoriq
 
       link = ProjectShareLink.across_firms.find_by(token: payload["share_token"].to_s)
       return failure("This link is not valid.") if link.nil?
-      return failure("This link is no longer active.") unless link.firm&.active?
+      # The public page stays offline while the firm is suspended. A LaunchIQ
+      # push that still arrives is saved; the lead is waiting when they return.
+      return failure("This link is no longer active.") unless link.firm&.active? || link.firm&.suspended?
 
       project = Project.unscoped.find_by(
         source: "catalog", firm_id: nil, external_ref: payload["project_code"].to_s, status: "active"
@@ -203,6 +205,7 @@ module Realtoriq
       ].compact.join(" ")
       Leads::RecordFollowup.new(lead:, actor: recipient, comment:).call
       return if recipient.email.blank?
+      return if lead.firm.suspended?
 
       EnquiryMailJob.perform_later(
         lead.firm_id, lead.id, recipient.id, payload["name"].to_s.strip.presence

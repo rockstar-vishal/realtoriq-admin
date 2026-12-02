@@ -1,0 +1,98 @@
+<% content_for :title, "Reports · RealtorIQ Admin" %>
+
+<div class="flex flex-col gap-1.5 mb-6">
+  <h1 class="text-[32px]">Reports</h1>
+  <p class="text-[13px] text-[var(--color-neutral-600)]">Broker reports from the app. Only warnings from the last 12 months count towards a suspension.</p>
+</div>
+
+<nav class="flex gap-6 border-b-2 border-[var(--color-divider)] mb-5">
+  <% BrokerReport::STATUSES.each do |status| %>
+    <%= link_to "#{status.humanize} · #{@counts[status].to_i}",
+          admin_reports_path(tab: status, q: params[:q], reason: params[:reason]),
+          class: "pb-3 -mb-[2px] text-[13px] no-underline border-b-2 #{@tab == status ? "border-[var(--color-accent)] text-[var(--color-accent)] font-extrabold" : "border-transparent text-[var(--color-neutral-700)]"}" %>
+  <% end %>
+</nav>
+
+<%= form_with url: admin_reports_path, method: :get, class: "flex flex-wrap items-end gap-4 mb-5" do %>
+  <%= hidden_field_tag :tab, @tab %>
+  <div class="field flex-1 min-w-[260px]">
+    <%= label_tag :q, "Firm, code or reporter" %>
+    <%= search_field_tag :q, params[:q], class: "input" %>
+  </div>
+  <div class="field w-[220px]">
+    <%= label_tag :reason, "Reason" %>
+    <%= select_tag :reason,
+          options_for_select(Moderation::Labels::REASONS.map { |code, label| [label, code] }, params[:reason]),
+          include_blank: "All reasons", class: "input" %>
+  </div>
+  <%= submit_tag "Filter", class: "btn btn-secondary" %>
+  <% if params[:q].present? || params[:reason].present? %>
+    <%= link_to "Clear", admin_reports_path(tab: @tab), class: "btn btn-ghost" %>
+  <% end %>
+<% end %>
+
+<% @open_clusters.each do |firm, count| %>
+  <div class="mb-4 px-4 py-3 border-l-[3px] border-[var(--color-accent)] bg-[var(--color-accent-100)] text-[13px] text-[var(--color-accent-800)]">
+    <%= firm.display_name %> has <%= count %> open reports. Review them together so they count as one warning.
+  </div>
+<% end %>
+
+<% if @reports.any? %>
+  <div class="overflow-x-auto">
+    <table class="table min-w-[980px]">
+      <thead>
+        <tr>
+          <th>Filed</th>
+          <th>Reported firm</th>
+          <th>Reported by</th>
+          <th>Reason</th>
+          <th>Listing</th>
+          <th>Last 12 months</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @reports.each do |report| %>
+          <% snapshot = @snapshots[report.reported_firm_id] || { warnings: 0, reports: 0 } %>
+          <% filed = report.created_at.in_time_zone(Moderation::Clock.zone) %>
+          <tr>
+            <td class="whitespace-nowrap">
+              <%= filed.strftime("%-d %b") %><br>
+              <span class="text-[var(--color-neutral-600)]"><%= filed.strftime("%-l:%M %p") %></span>
+            </td>
+            <td>
+              <strong><%= report.reported_firm.display_name %></strong><br>
+              <span class="text-[12px] text-[var(--color-neutral-600)]"><%= report.reported_firm.code %></span>
+            </td>
+            <td>
+              <%= report.firm.display_name %><br>
+              <span class="text-[12px] text-[var(--color-neutral-600)]"><%= report.reporter_user.name %> · <%= report.reporter_user.role.humanize.downcase %></span>
+            </td>
+            <td><span class="tag tag-neutral"><%= Moderation::Labels.reason(report.reason) %></span></td>
+            <td>
+              <% if report.property %>
+                <%= report.property.title %>
+              <% else %>
+                <span class="text-[var(--color-neutral-600)]">None attached</span>
+              <% end %>
+            </td>
+            <td>
+              <span class="tag <%= snapshot[:warnings] >= 2 ? "tag-accent" : "tag-neutral" %>"><%= snapshot[:warnings] %> of 3 warnings</span><br>
+              <span class="text-[12px] text-[var(--color-neutral-600)]"><%= pluralize(snapshot[:reports], "report") %></span>
+            </td>
+            <td><%= link_to "Review", admin_report_path(report), class: "btn btn-secondary" %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+
+  <% if @pagy.pages > 1 %>
+    <div class="mt-6 text-[13px]"><%== pagy_nav(@pagy) %></div>
+  <% end %>
+<% else %>
+  <div class="py-14">
+    <p class="font-heading font-extrabold text-[18px] mb-2">No <%= @tab.humanize.downcase %> reports</p>
+    <p class="text-[14px] text-[var(--color-neutral-700)]">Try another tab or widen the filters.</p>
+  </div>
+<% end %>

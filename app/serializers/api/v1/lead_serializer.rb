@@ -48,6 +48,7 @@ module Api
         # list card and the new-lead form, and should be revisited when it is.
         def detail(lead, activities: [], status_history: [])
           channels = listing_channels(lead)
+          blocked_firms = FirmBlock.outbound_blocked_ids(lead.firm_id)
           list(lead).merge(
             alt_mobile: lead.alt_mobile,
             source_detail: lead.source_detail,
@@ -57,7 +58,9 @@ module Api
             notes: lead.notes,
             web_enquiry: lead.web_enquiry || {},
             mapped_projects: lead.lead_projects.map { |mapping| mapped_project(lead, mapping) },
-            mapped_properties: lead.lead_properties.map { |mapping| mapped_property(lead, mapping, channels) },
+            mapped_properties: lead.lead_properties.map { |mapping|
+              mapped_property(lead, mapping, channels, blocked_firms)
+            },
             activities: activities.map { |a| LeadActivitySerializer.call(a) },
             status_history: status_history.map { |change| history_entry(change) },
             visit_passes: lead.lead_visit_passes.sort_by { |pass| pass.created_at || Time.current }.reverse.map { |pass|
@@ -161,12 +164,13 @@ module Api
           }
         end
 
-        def mapped_property(lead, mapping, channels = {})
+        def mapped_property(lead, mapping, channels = {}, blocked_firms = Set.new)
           property = mapping.property
           stats = lead.property_visit_stats[property.id.to_s] || EMPTY_SITE_STATS
           shared = property.firm_id != lead.firm_id
           card = shared ? Inventory::PropertyCard.for(property) : nil
-          firm_channels = shared ? channels[property.firm_id] || [] : []
+          blocked = shared && blocked_firms.include?(property.firm_id)
+          firm_channels = shared && !blocked ? channels[property.firm_id] || {} : {}
           {
             id: mapping.id,
             visited: stats[:visit_count].positive?,
@@ -184,8 +188,10 @@ module Api
                           city: card[:city],
                           marketplace: true,
                           listed_by: card[:firm_name],
-                          listed_mobile: channel_value(firm_channels, "mobile"),
-                          listed_whatsapp: channel_value(firm_channels, "whatsapp")
+                          listed_by_firm_id: property.firm_id,
+                          blocked:,
+                          listed_mobile: firm_channels[:mobile],
+                          listed_whatsapp: firm_channels[:whatsapp]
                         }
                       else
                         {
@@ -200,7 +206,7 @@ module Api
           }
         end
 
-        # The same lines as the marketplace property. Unscoped because the
+        # Verified lines only, and nil when that firm is not visible. The
         # listing firm is not the tenant reading this lead.
         def listing_channels(lead)
           firm_ids = lead.lead_properties.filter_map { |mapping|
@@ -209,13 +215,7 @@ module Api
 
             property.firm_id
           }.uniq
-          return {} if firm_ids.empty?
-
-          ContactChannel.unscoped.where(firm_id: firm_ids).group_by(&:firm_id)
-        end
-
-        def channel_value(channels, kind)
-          channels.find { |channel| channel.kind == kind }&.value
+          Firms::PublicContacts.for(firm_ids, viewer: lead.firm)
         end
 
         EMPTY_SITE_STATS = { visit_count: 0, last_visited_at: nil }.freeze

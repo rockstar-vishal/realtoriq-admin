@@ -1,0 +1,216 @@
+<% content_for :title, "Report on #{@firm.display_name} · RealtorIQ Admin" %>
+
+<div data-controller="dialog">
+  <div class="mb-2">
+    <%= link_to "← Reports", admin_reports_path, class: "text-[13px] no-underline text-[var(--color-neutral-700)] hover:text-[var(--color-accent)]" %>
+  </div>
+
+  <div class="flex flex-wrap items-start justify-between gap-4 mb-8">
+    <div>
+      <h1 class="text-[32px]">Report on <%= @firm.display_name %></h1>
+      <div class="flex flex-wrap items-center gap-2 mt-2">
+        <span class="tag tag-solid"><%= @report.status.humanize %></span>
+        <span class="tag tag-neutral"><%= Moderation::Labels.reason(@report.reason) %></span>
+        <span class="text-[13px] text-[var(--color-neutral-600)]">Filed <%= Moderation::Clock.stamp(@report.created_at) %></span>
+      </div>
+    </div>
+    <% if @report.status_new? || @report.status_in_review? %>
+      <div class="flex flex-wrap gap-2">
+        <% if @report.status_new? %>
+          <%= button_to "Mark In Review", mark_in_review_admin_report_path(@report), method: :patch, class: "btn btn-secondary" %>
+        <% end %>
+        <button type="button" class="btn btn-secondary" data-action="dialog#open" data-dialog-id-param="dismiss-report-dialog">Dismiss…</button>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="flex flex-wrap gap-8 items-start">
+    <div class="flex-1 min-w-[320px] flex flex-col gap-8">
+      <section>
+        <h2 class="section-title">The Report</h2>
+        <hr class="rule">
+        <dl class="mt-3 grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2 text-[14px]">
+          <dt class="text-[var(--color-neutral-600)]">Reported by</dt>
+          <dd>
+            <%= @report.reporter_user.name %>, <%= @report.reporter_user.role.humanize.downcase %>,
+            <%= @report.firm.display_name %> (<%= @report.firm.code %>) · <%= @report.reporter_user.mobile %>
+          </dd>
+          <dt class="text-[var(--color-neutral-600)]">Also blocked</dt>
+          <dd><%= @report.also_blocked? ? "Yes" : "No" %></dd>
+          <dt class="text-[var(--color-neutral-600)]">Listing</dt>
+          <dd>
+            <% if (property = @report.property) %>
+              <%= property.title %> · <%= rupees(property.price) %> · <%= property.listing_for.humanize %>
+              <br>
+              <span class="text-[var(--color-neutral-600)]">
+                Ops only: <%= [property.building_name, property.address].compact_blank.join(", ") %>
+                · listed <%= Moderation::Clock.date(property.created_at) %><%= " by #{property.created_by_user.name}" if property.created_by_user %>
+              </span>
+            <% else %>
+              <span class="text-[var(--color-neutral-600)]">None attached</span>
+            <% end %>
+          </dd>
+        </dl>
+        <blockquote class="mt-4 px-4 py-3.5 bg-[var(--color-neutral-200)] text-[15px] leading-relaxed whitespace-pre-line"><%= @report.body %></blockquote>
+      </section>
+
+      <% if @others.any? && (@report.status_new? || @report.status_in_review?) %>
+        <section>
+          <h2 class="section-title">Other Open Reports on This Firm</h2>
+          <hr class="rule">
+          <div class="mt-3 flex flex-col gap-3">
+            <% @others.each do |other| %>
+              <label class="flex gap-3 items-start text-[14px]">
+                <%= check_box_tag "also_report_ids[]", other.id, true, form: "warning-form", class: "mt-0.5 accent-[var(--color-accent)]" %>
+                <span>
+                  <strong><%= Moderation::Clock.stamp(other.created_at) %></strong>
+                  · <%= other.firm.display_name %> · <%= Moderation::Labels.reason(other.reason) %><br>
+                  <span class="text-[var(--color-neutral-600)]">“<%= other.body.truncate(140) %>” · Close with this warning</span>
+                </span>
+              </label>
+            <% end %>
+          </div>
+        </section>
+      <% end %>
+
+      <% if @report.status_new? || @report.status_in_review? %>
+        <section>
+          <h2 class="section-title">Send Warning</h2>
+          <hr class="rule">
+          <%= form_with url: warn_admin_report_path(@report), method: :post, id: "warning-form", class: "mt-3 flex flex-col gap-3" do %>
+            <div class="field">
+              <%= label_tag :message, "Message to the firm's super admin (the reporter is never named)" %>
+              <%= text_area_tag :message, @message, class: "input min-h-[150px]", required: true %>
+            </div>
+            <% if @manual_suspension %>
+              <div class="px-4 py-3 border-l-[3px] border-[var(--color-accent)] bg-[var(--color-accent-100)] text-[13px] text-[var(--color-accent-800)]">
+                This firm is suspended manually. Activate it first, then send the 3rd warning.
+              </div>
+              <div>
+                <button type="button" class="btn btn-primary" disabled>Send Warning 3 of 3…</button>
+              </div>
+            <% elsif @third %>
+              <div class="px-4 py-3 border-l-[3px] border-[var(--color-accent)] bg-[var(--color-accent-100)] text-[13px] text-[var(--color-accent-800)]">
+                This is the 3rd warning in the last 12 months. Sending it suspends <%= @firm.display_name %> for 30 days.
+              </div>
+              <div>
+                <button type="button" class="btn btn-primary" data-action="dialog#open" data-dialog-id-param="suspend-warning-dialog">Send Warning 3 of 3…</button>
+              </div>
+              <dialog id="suspend-warning-dialog" class="dialog backdrop:bg-[color-mix(in_srgb,var(--color-neutral-900)_50%,transparent)]" aria-labelledby="suspend-warning-title">
+                <h2 id="suspend-warning-title" class="font-heading font-extrabold text-[22px]">Send Warning 3 and Suspend <%= @firm.display_name %>?</h2>
+                <p class="text-[14px] text-[var(--color-neutral-800)]">This is their 3rd warning in the last 12 months, so sending it suspends the firm for 30 days.</p>
+                <% closes = 1 + @others.size %>
+                <dl class="grid grid-cols-[120px_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[14px] py-3 border-y-2 border-[var(--color-divider)]">
+                  <dt class="text-[var(--color-neutral-600)]">Starts</dt>
+                  <dd>Now, <%= Moderation::Clock.stamp(Time.current) %></dd>
+                  <dt class="text-[var(--color-neutral-600)]">Ends</dt>
+                  <dd><%= Moderation::Clock.stamp(30.days.from_now) %>, automatically</dd>
+                  <dt class="text-[var(--color-neutral-600)]">Closes</dt>
+                  <dd><%= pluralize(closes, "open report") %>, as one warning</dd>
+                </dl>
+                <p class="section-title">During the Suspension</p>
+                <ul class="text-[14px] list-disc pl-5 flex flex-col gap-1">
+                  <li>All <%= pluralize(@user_count, "user") %> at the firm are signed out and can't sign in.</li>
+                  <li>Their listings and leads leave the marketplace and matches.</li>
+                  <li>Their website and client links go offline.</li>
+                  <li>New leads are still saved. Subscription days are not extended.</li>
+                  <li>The warning count resets when the suspension ends.</li>
+                </ul>
+                <p class="text-[13px] text-[var(--color-neutral-700)]">
+                  The super admin gets the suspension email.
+                  <% if closes == 1 %>
+                    The reporter gets a “Reviewed” note in the app.
+                  <% elsif closes == 2 %>
+                    Both reporters get a “Reviewed” note in the app.
+                  <% else %>
+                    <%= closes %> reporters get a “Reviewed” note in the app.
+                  <% end %>
+                </p>
+                <label class="flex gap-2.5 items-start text-[14px]">
+                  <%= check_box_tag :confirm_suspension, "1", false, required: true, class: "mt-0.5 accent-[var(--color-accent)]" %>
+                  <span>I've read the reports and checked the firm's listings.</span>
+                </label>
+                <div class="flex justify-end gap-2 mt-1">
+                  <button type="button" class="btn btn-secondary" data-action="dialog#close">Cancel</button>
+                  <%= submit_tag "Send Warning and Suspend", class: "btn btn-danger" %>
+                </div>
+              </dialog>
+            <% else %>
+              <div><%= submit_tag "Send Warning", class: "btn btn-primary" %></div>
+            <% end %>
+          <% end %>
+        </section>
+      <% end %>
+    </div>
+
+    <aside class="w-full max-w-[360px] flex flex-col gap-6">
+      <section>
+        <h2 class="section-title">Reported Firm</h2>
+        <hr class="rule">
+        <p class="mt-3 font-heading font-extrabold text-[18px]"><%= @firm.display_name %></p>
+        <div class="flex flex-wrap items-center gap-1.5 mt-2">
+          <span class="text-[13px] text-[var(--color-neutral-600)]"><%= @firm.code %></span>
+          <%= firm_status_tag(@firm) %>
+          <% if (subscription = @firm.current_subscription) %>
+            <span class="tag tag-neutral"><%= subscription.plan.name %></span>
+          <% else %>
+            <span class="tag tag-neutral">No plan</span>
+          <% end %>
+        </div>
+        <%= link_to "Open Firm", admin_firm_path(@firm, tab: "moderation"), class: "btn btn-ghost mt-3" %>
+      </section>
+
+      <section>
+        <h2 class="section-title">Last 12 Months</h2>
+        <hr class="rule">
+        <div class="mt-3 grid grid-cols-2 border-l-2 border-[var(--color-divider)]">
+          <%= render "admin/shared/stat_cell", label: "Warnings", value: "#{@counting} of 3" %>
+          <%= render "admin/shared/stat_cell", label: "Reports", value: @report_count %>
+        </div>
+        <ul class="mt-4 flex flex-col gap-3 text-[14px]">
+          <% @warnings.each do |warning| %>
+            <li>
+              <strong>Warning <%= warning.sequence %></strong>
+              · <%= Moderation::Clock.date(warning.created_at) %>
+              <% if warning.suspends? %>· suspended the firm<% end %>
+              <br>
+              <span class="text-[var(--color-neutral-600)]">
+                <% if warning.withdrawn? %>
+                  Withdrawn <%= Moderation::Clock.date(warning.withdrawn_at) %> — <%= warning.withdraw_note %>
+                <% else %>
+                  Sent by <%= warning.admin_user.display_name %> ·
+                  <button type="button" class="text-[var(--color-accent)] underline" data-action="dialog#open" data-dialog-id-param="withdraw-<%= warning.id %>">Withdraw</button>
+                <% end %>
+              </span>
+            </li>
+          <% end %>
+          <% @dismissed.each do |row| %>
+            <li>
+              <strong>Dismissed</strong> · <%= Moderation::Clock.date(row.reviewed_at || row.updated_at) %> · <%= Moderation::Labels.reason(row.reason) %><br>
+              <span class="text-[var(--color-neutral-600)]">“<%= row.resolution_note %>” · <%= row.reviewed_by_admin&.display_name %></span>
+            </li>
+          <% end %>
+        </ul>
+      </section>
+    </aside>
+  </div>
+
+  <dialog id="dismiss-report-dialog" class="dialog backdrop:bg-[color-mix(in_srgb,var(--color-neutral-900)_50%,transparent)]" aria-labelledby="dismiss-title">
+    <h2 id="dismiss-title" class="font-heading font-extrabold text-[20px]">Dismiss this report</h2>
+    <p class="text-[14px] text-[var(--color-neutral-800)]">The reporter is told that the report was reviewed. They are not told it was dismissed.</p>
+    <%= form_with url: dismiss_admin_report_path(@report), method: :patch, class: "flex flex-col gap-3" do %>
+      <div class="field">
+        <%= label_tag :note, "Note *" %>
+        <%= text_area_tag :note, nil, class: "input", required: true %>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn btn-secondary" data-action="dialog#close">Keep open</button>
+        <%= submit_tag "Dismiss report", class: "btn btn-danger" %>
+      </div>
+    <% end %>
+  </dialog>
+
+  <% @warnings.reject(&:withdrawn?).each do |warning| %>
+    <%= render "admin/warnings/withdraw_dialog", warning: %>
+  <% end %>
+</div>
